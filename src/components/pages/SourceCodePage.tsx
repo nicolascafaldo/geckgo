@@ -10,7 +10,7 @@ interface SourceCodePageProps {
 
 export const SourceCodePage: React.FC<SourceCodePageProps> = ({ policy }) => {
   const sourceFiles = useMemo(() => buildNativeSourceFiles(policy), [policy]);
-  const [selectedPath, setSelectedPath] = useState('packaging/fedora/safe_ips.conf');
+  const [selectedPath, setSelectedPath] = useState('Makefile');
   const [query, setQuery] = useState('');
   const [copied, setCopied] = useState(false);
   const [downloadState, setDownloadState] = useState<string | null>(null);

@@ -33,7 +33,7 @@ export const DesktopAppPage: React.FC<DesktopAppPageProps> = ({ policy, onNaviga
   const svgIconFile = sourceFiles.find((f) => f.path.endsWith('org.geckgo.Browser.svg'));
 
   const launchCommand =
-    'tar -xzf geckgo-0.1.0-fedora44.tar.gz && cd geckgo-0.1.0 && ./scripts/build-fedora44.sh';
+    'tar -xzf geckgo-0.1.0-fedora44.tar.gz && cd geckgo-0.1.0 && sudo make deps && sudo make && sudo make install && gtk-launch org.geckgo.Browser';
 
   const handleInstallStandalone = async () => {
     const ok = await install();
@@ -254,7 +254,7 @@ export const DesktopAppPage: React.FC<DesktopAppPageProps> = ({ policy, onNaviga
                 onClick={() => onNavigate('geckgo://source')}
                 className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-[#2A3346] hover:bg-slate-100 dark:hover:bg-[#1C2332] text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
               >
-                Inspect Desktop Spec
+                Inspect Makefile &amp; Source
               </button>
             </div>
           </div>
@@ -279,6 +279,16 @@ export const DesktopAppPage: React.FC<DesktopAppPageProps> = ({ policy, onNaviga
           <pre className="p-4 rounded-lg bg-[#FAFBFC] dark:bg-[#0B0E14] border border-slate-200 dark:border-[#1E2534] text-xs font-mono text-slate-800 dark:text-slate-200 overflow-x-auto">
             <code>{launchCommand}</code>
           </pre>
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            Supported GNU Make targets:{' '}
+            <code className="text-xs font-mono text-slate-800 dark:text-slate-200">sudo make deps</code> ·{' '}
+            <code className="text-xs font-mono text-slate-800 dark:text-slate-200">sudo make</code> ·{' '}
+            <code className="text-xs font-mono text-slate-800 dark:text-slate-200">sudo make install</code> ·{' '}
+            <code className="text-xs font-mono text-slate-800 dark:text-slate-200">sudo make uninstall</code> ·{' '}
+            <code className="text-xs font-mono text-slate-800 dark:text-slate-200">make clean</code> (supports{' '}
+            <code className="text-xs font-mono text-slate-800 dark:text-slate-200">PREFIX=</code> and{' '}
+            <code className="text-xs font-mono text-slate-800 dark:text-slate-200">DESTDIR=</code> staging).
+          </p>
           {desktopFile && (
             <div className="space-y-2 pt-2">
               <p className="text-xs font-medium text-slate-600 dark:text-slate-400">

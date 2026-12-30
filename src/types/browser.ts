@@ -77,7 +77,7 @@ export interface BookmarkItem {
 
 export interface NativeSourceFile {
   path: string;
-  language: 'cpp' | 'hpp' | 'meson' | 'js' | 'spec' | 'conf' | 'bash' | 'md' | 'desktop' | 'xml' | 'svg';
+  language: 'cpp' | 'hpp' | 'meson' | 'makefile' | 'js' | 'spec' | 'conf' | 'bash' | 'md' | 'desktop' | 'xml' | 'svg';
   layer: 'Wayland Shell' | 'Gecko Core Glue' | 'LAN Guard' | 'Kernel 7.3 Sandbox' | 'Custom Chrome' | 'Fedora Packaging';
   summary: string;
   content: string;

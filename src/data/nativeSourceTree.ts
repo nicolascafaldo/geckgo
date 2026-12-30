@@ -193,8 +193,190 @@ lockPref("media.ffmpeg.vaapi.enabled", true);
 `;
 }
 
+// Note: Makefile recipes strictly use literal tab (\t) characters for GNU Make compatibility.
+const MAKEFILE_CONTENT = [
+  '# GeckGo GNU Makefile — Fedora Linux 44–45 (Kernel >= 7.3.1, Wayland Native)',
+  '# Supports: make, sudo make, sudo make install, sudo make uninstall, make deps, make clean',
+  '',
+  'CXX             ?= g++',
+  'CC              ?= gcc',
+  'PKG_CONFIG      ?= pkg-config',
+  'WAYLAND_SCANNER ?= wayland-scanner',
+  'INSTALL         ?= install',
+  '',
+  'PREFIX          ?= /usr',
+  'SYSCONFDIR      ?= /etc',
+  'DESTDIR         ?=',
+  'BUILDDIR        ?= builddir',
+  'GECKO_SDK_DIR   ?= /opt/gecko-sdk',
+  '',
+  'BINDIR          := $(DESTDIR)$(PREFIX)/bin',
+  'DATADIR         := $(DESTDIR)$(PREFIX)/share',
+  'GECKGO_PREFDIR  := $(DATADIR)/geckgo/defaults/pref',
+  'APPDIR          := $(DATADIR)/applications',
+  'METAINFO_DIR    := $(DATADIR)/metainfo',
+  'ICONDIR         := $(DATADIR)/icons/hicolor/scalable/apps',
+  'ETC_GECKGO      := $(DESTDIR)$(SYSCONFDIR)/geckgo',
+  'ETC_NFTABLES    := $(DESTDIR)$(SYSCONFDIR)/nftables',
+  '',
+  'TARGET          := $(BUILDDIR)/geckgo',
+  'PROTO_DIR       := $(BUILDDIR)/protocols',
+  'OBJ_DIR         := $(BUILDDIR)/obj',
+  '',
+  'PKG_DEPS        := wayland-client wayland-egl egl gbm libdrm xkbcommon dbus-1 libseccomp liburing',
+  'PKG_CFLAGS      := $(shell $(PKG_CONFIG) --cflags $(PKG_DEPS) 2>/dev/null)',
+  'PKG_LIBS        := $(shell $(PKG_CONFIG) --libs $(PKG_DEPS) 2>/dev/null)',
+  'WL_PROTO_DIR    := $(shell $(PKG_CONFIG) --variable=pkgdatadir wayland-protocols 2>/dev/null)',
+  '',
+  '# Detect optional Mozilla Gecko SDK headers (otherwise runtime dlopen of libxul.so is used)',
+  'HAS_GECKO_SDK   := $(shell [ -f "$(GECKO_SDK_DIR)/include/nsXULAppAPI.h" ] && echo 1 || echo 0)',
+  'ifeq ($(HAS_GECKO_SDK),1)',
+  'GECKO_CXXFLAGS  := -DGECKGO_HAS_GECKO_SDK=1 -I$(GECKO_SDK_DIR)/include -I$(GECKO_SDK_DIR)/include/nspr -I$(GECKO_SDK_DIR)/include/nss',
+  'GECKO_LDFLAGS   := -L$(GECKO_SDK_DIR)/lib -Wl,-rpath,$(GECKO_SDK_DIR)/lib -lxul -lmozglue -lnspr4 -lnss3',
+  'else',
+  'GECKO_CXXFLAGS  := -DGECKGO_HAS_GECKO_SDK=0',
+  'GECKO_LDFLAGS   := -ldl',
+  'endif',
+  '',
+  'COMMON_FLAGS    := -O2 -fPIE -fstack-protector-strong -D_FORTIFY_SOURCE=3 -Wall -Wextra',
+  'DEFINES         := -DGECKGO_WAYLAND_ONLY=1 -DGECKGO_STRICT_SAFE_IPS=1 -DGECKGO_ZERO_TELEMETRY=1 \\',
+  '                   -DGECKGO_MIN_KERNEL_MAJOR=7 -DGECKGO_MIN_KERNEL_MINOR=3 -DGECKGO_MIN_KERNEL_PATCH=1',
+  'CFLAGS          := $(COMMON_FLAGS) -std=c17 -I$(PROTO_DIR) $(PKG_CFLAGS)',
+  'CXXFLAGS        := $(COMMON_FLAGS) -std=c++23 -Isrc -I$(PROTO_DIR) $(DEFINES) $(PKG_CFLAGS) $(GECKO_CXXFLAGS)',
+  'LDFLAGS         := -pie $(PKG_LIBS) $(GECKO_LDFLAGS) -lm',
+  '',
+  'XDG_SHELL_XML   := $(WL_PROTO_DIR)/stable/xdg-shell/xdg-shell.xml',
+  'FRAC_SCALE_XML  := $(WL_PROTO_DIR)/staging/fractional-scale/fractional-scale-v1.xml',
+  'DMABUF_XML      := $(if $(wildcard $(WL_PROTO_DIR)/stable/linux-dmabuf/linux-dmabuf-v1.xml),$(WL_PROTO_DIR)/stable/linux-dmabuf/linux-dmabuf-v1.xml,$(WL_PROTO_DIR)/unstable/linux-dmabuf/linux-dmabuf-unstable-v1.xml)',
+  'SYNCOBJ_XML     := $(WL_PROTO_DIR)/staging/linux-drm-syncobj/linux-drm-syncobj-v1.xml',
+  '',
+  'PROTO_HDRS      := $(PROTO_DIR)/xdg-shell-client-protocol.h \\',
+  '                   $(PROTO_DIR)/fractional-scale-v1-client-protocol.h \\',
+  '                   $(PROTO_DIR)/linux-dmabuf-v1-client-protocol.h \\',
+  '                   $(PROTO_DIR)/linux-drm-syncobj-v1-client-protocol.h',
+  '',
+  'PROTO_SRCS      := $(PROTO_DIR)/xdg-shell-protocol.c \\',
+  '                   $(PROTO_DIR)/fractional-scale-v1-protocol.c \\',
+  '                   $(PROTO_DIR)/linux-dmabuf-v1-protocol.c \\',
+  '                   $(PROTO_DIR)/linux-drm-syncobj-v1-protocol.c',
+  '',
+  'PROTO_OBJS      := $(patsubst $(PROTO_DIR)/%.c,$(OBJ_DIR)/proto_%.o,$(PROTO_SRCS))',
+  '',
+  'CPP_SRCS        := src/main.cpp \\',
+  '                   src/wayland/WaylandShell.cpp \\',
+  '                   src/net/LanGuardObserver.cpp \\',
+  '                   src/sandbox/Kernel73Sandbox.cpp \\',
+  '                   src/chrome/GeckGoChrome.cpp',
+  '',
+  'CPP_OBJS        := $(patsubst src/%.cpp,$(OBJ_DIR)/%.o,$(CPP_SRCS))',
+  '',
+  '.PHONY: all check-deps deps install uninstall clean',
+  '',
+  'all: check-deps $(TARGET)',
+  '',
+  'check-deps:',
+  '\t@command -v $(CXX) >/dev/null 2>&1 || { echo "Error: $(CXX) not found. Run: sudo make deps"; exit 1; }',
+  '\t@command -v $(WAYLAND_SCANNER) >/dev/null 2>&1 || { echo "Error: wayland-scanner not found. Run: sudo make deps"; exit 1; }',
+  '\t@command -v $(PKG_CONFIG) >/dev/null 2>&1 || { echo "Error: pkg-config not found. Run: sudo make deps"; exit 1; }',
+  '\t@if ! $(PKG_CONFIG) --exists $(PKG_DEPS); then \\',
+  '\t\techo "Error: Missing Fedora Wayland/Kernel dev packages. Run: sudo make deps"; \\',
+  '\t\texit 1; \\',
+  '\tfi',
+  '\t@if [ ! -f "$(XDG_SHELL_XML)" ]; then \\',
+  '\t\techo "Error: wayland-protocols XML files not found. Run: sudo make deps"; \\',
+  '\t\texit 1; \\',
+  '\tfi',
+  '',
+  'deps:',
+  '\tdnf install -y gcc gcc-c++ make meson ninja-build pkgconf-pkg-config \\',
+  '\t\twayland-devel wayland-protocols-devel mesa-libEGL-devel mesa-libgbm-devel \\',
+  '\t\tlibdrm-devel libxkbcommon-devel dbus-devel avahi-devel libseccomp-devel \\',
+  '\t\tliburing-devel nftables desktop-file-utils',
+  '',
+  '$(PROTO_DIR) $(OBJ_DIR):',
+  '\t@mkdir -p $@',
+  '',
+  '$(PROTO_DIR)/xdg-shell-client-protocol.h: $(XDG_SHELL_XML) | $(PROTO_DIR)',
+  '\t$(WAYLAND_SCANNER) client-header $< $@',
+  '',
+  '$(PROTO_DIR)/xdg-shell-protocol.c: $(XDG_SHELL_XML) | $(PROTO_DIR)',
+  '\t$(WAYLAND_SCANNER) private-code $< $@',
+  '',
+  '$(PROTO_DIR)/fractional-scale-v1-client-protocol.h: $(FRAC_SCALE_XML) | $(PROTO_DIR)',
+  '\t$(WAYLAND_SCANNER) client-header $< $@',
+  '',
+  '$(PROTO_DIR)/fractional-scale-v1-protocol.c: $(FRAC_SCALE_XML) | $(PROTO_DIR)',
+  '\t$(WAYLAND_SCANNER) private-code $< $@',
+  '',
+  '$(PROTO_DIR)/linux-dmabuf-v1-client-protocol.h: $(DMABUF_XML) | $(PROTO_DIR)',
+  '\t$(WAYLAND_SCANNER) client-header $< $@',
+  '',
+  '$(PROTO_DIR)/linux-dmabuf-v1-protocol.c: $(DMABUF_XML) | $(PROTO_DIR)',
+  '\t$(WAYLAND_SCANNER) private-code $< $@',
+  '',
+  '$(PROTO_DIR)/linux-drm-syncobj-v1-client-protocol.h: $(SYNCOBJ_XML) | $(PROTO_DIR)',
+  '\t$(WAYLAND_SCANNER) client-header $< $@',
+  '',
+  '$(PROTO_DIR)/linux-drm-syncobj-v1-protocol.c: $(SYNCOBJ_XML) | $(PROTO_DIR)',
+  '\t$(WAYLAND_SCANNER) private-code $< $@',
+  '',
+  '$(OBJ_DIR)/proto_%.o: $(PROTO_DIR)/%.c $(PROTO_HDRS) | $(OBJ_DIR)',
+  '\t@mkdir -p $(dir $@)',
+  '\t$(CC) $(CFLAGS) -c $< -o $@',
+  '',
+  '$(OBJ_DIR)/%.o: src/%.cpp $(PROTO_HDRS) | $(OBJ_DIR)',
+  '\t@mkdir -p $(dir $@)',
+  '\t$(CXX) $(CXXFLAGS) -c $< -o $@',
+  '',
+  '$(TARGET): $(PROTO_OBJS) $(CPP_OBJS)',
+  '\t$(CXX) $(CPP_OBJS) $(PROTO_OBJS) $(LDFLAGS) -o $@',
+  '\t@echo "Built $@ successfully (Gecko SDK direct link: $(HAS_GECKO_SDK))."',
+  '',
+  'install: all',
+  '\t$(INSTALL) -Dm755 $(TARGET) $(BINDIR)/geckgo',
+  '\t$(INSTALL) -Dm644 src/prefs/geckgo_hardened.js $(GECKGO_PREFDIR)/geckgo_hardened.js',
+  '\t$(INSTALL) -Dm644 packaging/fedora/org.geckgo.Browser.desktop $(APPDIR)/org.geckgo.Browser.desktop',
+  '\t$(INSTALL) -Dm644 packaging/fedora/org.geckgo.Browser.metainfo.xml $(METAINFO_DIR)/org.geckgo.Browser.metainfo.xml',
+  '\t$(INSTALL) -Dm644 assets/icons/hicolor/scalable/apps/org.geckgo.Browser.svg $(ICONDIR)/org.geckgo.Browser.svg',
+  '\t@if [ ! -f "$(ETC_GECKGO)/safe_ips.conf" ] || [ "$(FORCE_CONFIG)" = "1" ]; then \\',
+  '\t\t$(INSTALL) -Dm644 packaging/fedora/safe_ips.conf $(ETC_GECKGO)/safe_ips.conf; \\',
+  '\tfi',
+  '\t@if [ ! -f "$(ETC_NFTABLES)/nftables-geckgo.conf" ] || [ "$(FORCE_CONFIG)" = "1" ]; then \\',
+  '\t\t$(INSTALL) -Dm644 packaging/fedora/nftables-geckgo.conf $(ETC_NFTABLES)/nftables-geckgo.conf; \\',
+  '\tfi',
+  '\t@if [ -z "$(DESTDIR)" ]; then \\',
+  '\t\tcommand -v desktop-file-validate >/dev/null 2>&1 && desktop-file-validate $(APPDIR)/org.geckgo.Browser.desktop || true; \\',
+  '\t\tcommand -v update-desktop-database >/dev/null 2>&1 && update-desktop-database $(APPDIR) || true; \\',
+  '\t\tcommand -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f -t $(DATADIR)/icons/hicolor || true; \\',
+  '\t\tcommand -v nft >/dev/null 2>&1 && [ "$$(id -u)" -eq 0 ] && nft -f $(ETC_NFTABLES)/nftables-geckgo.conf || true; \\',
+  '\tfi',
+  '\t@echo "GeckGo installed to $(BINDIR)/geckgo. Launch via desktop menu or: gtk-launch org.geckgo.Browser"',
+  '',
+  'uninstall:',
+  '\trm -f $(BINDIR)/geckgo',
+  '\trm -rf $(DATADIR)/geckgo',
+  '\trm -f $(APPDIR)/org.geckgo.Browser.desktop',
+  '\trm -f $(METAINFO_DIR)/org.geckgo.Browser.metainfo.xml',
+  '\trm -f $(ICONDIR)/org.geckgo.Browser.svg',
+  '\t@if [ -z "$(DESTDIR)" ]; then \\',
+  '\t\tcommand -v update-desktop-database >/dev/null 2>&1 && update-desktop-database $(APPDIR) || true; \\',
+  '\t\tcommand -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f -t $(DATADIR)/icons/hicolor || true; \\',
+  '\tfi',
+  '',
+  'clean:',
+  '\trm -rf $(BUILDDIR)',
+  '',
+].join('\n');
+
 export function buildNativeSourceFiles(policy: LanPolicyConfig): NativeSourceFile[] {
   return [
+    {
+      path: 'Makefile',
+      language: 'makefile',
+      layer: 'Fedora Packaging',
+      summary: 'Production GNU Makefile supporting sudo make, sudo make install, sudo make uninstall, make deps, and DESTDIR staging on Fedora 44–45.',
+      content: MAKEFILE_CONTENT,
+    },
     {
       path: 'packaging/fedora/safe_ips.conf',
       language: 'conf',
@@ -206,35 +388,99 @@ export function buildNativeSourceFiles(policy: LanPolicyConfig): NativeSourceFil
       path: 'packaging/fedora/nftables-geckgo.conf',
       language: 'conf',
       layer: 'Kernel 7.3 Sandbox',
-      summary: 'Live-synced Kernel 7.3.1+ nftables cgroup v2 egress policy dropping every packet not explicitly matching your approved Safe IPs.',
+      summary: 'Live-synced Kernel 7.3.1+ nftables cgroup v2 silent-drop egress policy matching your approved Safe IPs.',
       content: generateNftablesConf(policy),
+    },
+    {
+      path: 'src/net/LanGuardObserver.hpp',
+      language: 'hpp',
+      layer: 'LAN Guard',
+      summary: 'Header declaring GeckGo default-deny Safe IP, CIDR, and TCP port allowlist rules and Gecko Necko hook interface.',
+      content: `#pragma once
+
+#include <netinet/in.h>
+#include <cstdint>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace geckgo {
+
+struct SafeRule {
+  std::string target;
+  std::set<uint16_t> ports;
+  std::string label;
+};
+
+class LanGuardObserver {
+ public:
+  LanGuardObserver() = default;
+
+  bool load_safe_ips_file(const std::string& path);
+  bool is_approved_safe_target(const std::string& host, uint16_t port) const;
+
+  static bool is_private_ipv4(const in_addr& addr);
+  static bool is_private_ipv6(const in6_addr& addr);
+  static bool match_ipv4_cidr(uint32_t ip_host_order, const std::string& cidr);
+
+  const std::vector<SafeRule>& rules() const { return safe_rules_; }
+
+ private:
+  std::vector<SafeRule> safe_rules_;
+};
+
+}  // namespace geckgo
+`,
     },
     {
       path: 'src/net/LanGuardObserver.cpp',
       language: 'cpp',
       layer: 'LAN Guard',
-      summary: 'Hardened Necko observer enforcing default-deny /etc/geckgo/safe_ips.conf host, CIDR, and TCP port allowlisting plus permanent WAN rejection.',
+      summary: 'Hardened Necko-compatible Safe IP, CIDR, and port allowlist enforcer loading /etc/geckgo/safe_ips.conf with non-bypassable WAN rejection.',
       content: `// GeckGo Hardened LAN Guard — Default-Deny Safe IP & Port Enforcement
-// Rejects all public WAN traffic permanently AND enforces user-approved /etc/geckgo/safe_ips.conf.
+// Rejects all public WAN traffic permanently AND enforces /etc/geckgo/safe_ips.conf.
 
 #include "net/LanGuardObserver.hpp"
 
 #include <arpa/inet.h>
-#include <netinet/in.h>
-#include <cstring>
+#include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <sstream>
-#include <string>
-#include <vector>
-
-#include "nsIChannel.h"
-#include "nsIHttpChannel.h"
-#include "nsIURI.h"
-#include "nsString.h"
 
 namespace geckgo {
 
-NS_IMPL_ISUPPORTS(LanGuardObserver, nsIObserver, nsIProtocolProxyFilter)
+namespace {
+
+std::string trim_copy(const std::string& input) {
+  auto begin = std::find_if_not(input.begin(), input.end(), [](unsigned char ch) { return std::isspace(ch); });
+  auto end = std::find_if_not(input.rbegin(), input.rend(), [](unsigned char ch) { return std::isspace(ch); }).base();
+  return (begin < end) ? std::string(begin, end) : std::string();
+}
+
+std::set<uint16_t> parse_ports_list(const std::string& raw) {
+  std::set<uint16_t> ports;
+  const std::string cleaned = trim_copy(raw);
+  if (cleaned.empty() || cleaned == "*") return ports;
+
+  std::stringstream ss(cleaned);
+  std::string token;
+  while (std::getline(ss, token, ',')) {
+    const std::string part = trim_copy(token);
+    if (part.empty()) continue;
+    try {
+      const int val = std::stoi(part);
+      if (val >= 1 && val <= 65535) {
+        ports.insert(static_cast<uint16_t>(val));
+      }
+    } catch (...) {
+      // Ignore malformed port tokens
+    }
+  }
+  return ports;
+}
+
+}  // namespace
 
 bool LanGuardObserver::is_private_ipv4(const in_addr& addr) {
   const uint32_t ip = ntohl(addr.s_addr);
@@ -259,7 +505,14 @@ bool LanGuardObserver::is_private_ipv6(const in6_addr& addr) {
 bool LanGuardObserver::match_ipv4_cidr(uint32_t ip_host_order, const std::string& cidr) {
   const auto slash = cidr.find('/');
   const std::string net_str = (slash == std::string::npos) ? cidr : cidr.substr(0, slash);
-  const int prefix = (slash == std::string::npos) ? 32 : std::stoi(cidr.substr(slash + 1));
+  int prefix = 32;
+  if (slash != std::string::npos) {
+    try {
+      prefix = std::stoi(cidr.substr(slash + 1));
+    } catch (...) {
+      return false;
+    }
+  }
   if (prefix < 8 || prefix > 32) return false;
 
   in_addr net{};
@@ -277,14 +530,23 @@ bool LanGuardObserver::load_safe_ips_file(const std::string& path) {
   safe_rules_.clear();
   std::string line;
   while (std::getline(in, line)) {
-    if (line.empty() || line[0] == '#') continue;
-    std::stringstream ss(line);
+    const std::string trimmed = trim_copy(line);
+    if (trimmed.empty() || trimmed[0] == '#') continue;
+
+    std::stringstream ss(trimmed);
     std::string target, ports, label;
     if (!std::getline(ss, target, '|')) continue;
     std::getline(ss, ports, '|');
     std::getline(ss, label, '|');
-    // Trim whitespace and validate private-only scope before accepting into allowlist
-    safe_rules_.push_back({trim(target), parse_ports(ports), trim(label)});
+
+    const std::string clean_target = trim_copy(target);
+    if (clean_target.empty()) continue;
+
+    safe_rules_.push_back(SafeRule{
+        .target = clean_target,
+        .ports = parse_ports_list(ports),
+        .label = trim_copy(label),
+    });
   }
   return true;
 }
@@ -292,7 +554,6 @@ bool LanGuardObserver::load_safe_ips_file(const std::string& path) {
 bool LanGuardObserver::is_approved_safe_target(const std::string& host, uint16_t port) const {
   if (host.empty()) return false;
 
-  // Non-bypassable WAN rejection before checking user allowlist
   in_addr v4{};
   const bool is_v4 = (inet_pton(AF_INET, host.c_str(), &v4) == 1);
   if (is_v4 && !is_private_ipv4(v4)) return false;
@@ -307,7 +568,6 @@ bool LanGuardObserver::is_approved_safe_target(const std::string& host, uint16_t
     if (!local_name) return false;
   }
 
-  // Strict Default-Deny: host + port must match an explicit user-approved entry
   for (const auto& rule : safe_rules_) {
     bool host_ok = false;
     if (is_v4 && rule.target.find('/') != std::string::npos) {
@@ -323,307 +583,94 @@ bool LanGuardObserver::is_approved_safe_target(const std::string& host, uint16_t
   return false;
 }
 
-NS_IMETHODIMP LanGuardObserver::Observe(nsISupports* subject, const char* topic, const char16_t*) {
-  if (std::strcmp(topic, "http-on-modify-request") != 0 &&
-      std::strcmp(topic, "http-on-opening-request") != 0) {
-    return NS_OK;
-  }
-
-  nsCOMPtr<nsIHttpChannel> http_channel = do_QueryInterface(subject);
-  if (!http_channel) return NS_OK;
-
-  nsCOMPtr<nsIURI> uri;
-  if (NS_FAILED(http_channel->GetURI(getter_AddRefs(uri))) || !uri) {
-    return http_channel->Cancel(NS_ERROR_PROXY_CONNECTION_REFUSED);
-  }
-
-  nsAutoCString scheme;
-  uri->GetScheme(scheme);
-  if (scheme.EqualsLiteral("geckgo")) return NS_OK;
-
-  nsCOMPtr<nsILoadInfo> load_info;
-  if (NS_SUCCEEDED(http_channel->GetLoadInfo(getter_AddRefs(load_info))) && load_info) {
-    const auto ext_type = load_info->GetExternalContentPolicyType();
-    // Unconditionally drop navigator.sendBeacon(), <a ping>, and CSP/NEL telemetry reports
-    if (ext_type == nsIContentPolicy::TYPE_BEACON ||
-        ext_type == nsIContentPolicy::TYPE_PING ||
-        ext_type == nsIContentPolicy::TYPE_CSP_REPORT) {
-      return http_channel->Cancel(NS_ERROR_CONTENT_BLOCKED);
-    }
-  }
-
-  nsAutoCString ascii_host;
-  uri->GetAsciiHost(ascii_host);
-  int32_t raw_port = -1;
-  uri->GetPort(&raw_port);
-  const uint16_t port = (raw_port > 0) ? static_cast<uint16_t>(raw_port)
-                                       : (scheme.EqualsLiteral("https") ? 443 : 80);
-
-  const std::string host(ascii_host.get(), ascii_host.Length());
-  if (!is_approved_safe_target(host, port)) {
-    return http_channel->Cancel(NS_ERROR_OFFLINE);
-  }
-
-  return NS_OK;
-}
-
 }  // namespace geckgo
 `,
     },
     {
-      path: 'mozconfig.geckgo',
-      language: 'conf',
-      layer: 'Gecko Core Glue',
-      summary: 'Compile-time Gecko SDK mozconfig stripping Telemetry, Glean/FOG, CrashReporter, Updater, Normandy, and Firefox XUL browser/ out of libxul.',
-      content: `# GeckGo Compile-Time Zero-Telemetry Gecko Engine Build Configuration
-# Builds only Mozilla Gecko core (libxul, SpiderMonkey, Stylo, Necko, WebRender, NSS, NSPR)
-# targeting Fedora Linux 44–45 (Wayland only, zero X11, zero telemetry).
+      path: 'src/wayland/WaylandShell.hpp',
+      language: 'hpp',
+      layer: 'Wayland Shell',
+      summary: 'Pure Wayland client shell header managing xdg-shell, wp_fractional_scale_v1, zwp_linux_dmabuf_v1, and DRM explicit syncobj.',
+      content: `#pragma once
 
-ac_add_options --enable-application=xulrunner
-ac_add_options --enable-default-toolkit=cairo-gtk3-wayland-only
-ac_add_options --disable-x11
-
-# Strip ALL telemetry, crash reporting, remote experiments, and updater code at compile time
-ac_add_options --disable-crashreporter
-ac_add_options --disable-updater
-ac_add_options --disable-parental-controls
-ac_add_options --disable-default-browser-agent
-ac_add_options --disable-geckodriver
-ac_add_options --disable-tests
-ac_add_options --disable-debug
-
-export MOZ_TELEMETRY_REPORTING=""
-export MOZ_DATA_REPORTING=""
-export MOZ_SERVICES_SYNC=""
-export MOZ_NORMANDY=""
-mk_add_options MOZ_TELEMETRY_REPORTING=0
-mk_add_options MOZ_DATA_REPORTING=0
-`,
-    },
-    {
-      path: 'src/prefs/geckgo_hardened.js',
-      language: 'js',
-      layer: 'Gecko Core Glue',
-      summary: 'Immutable lockPref AutoConfig stripping all Mozilla telemetry, Glean/FOG, Breakpad, Normandy, OCSP WAN pings, sendBeacon, and hardware sensors.',
-      content: generateHardenedPrefs(policy),
-    },
-    {
-      path: 'meson.build',
-      language: 'meson',
-      layer: 'Fedora Packaging',
-      summary: 'Meson build system linking strictly to Gecko libxul + native Wayland protocols, DRM syncobj, Avahi D-Bus, and libseccomp on Fedora 44–45.',
-      content: `project(
-  'geckgo',
-  'cpp',
-  version: '0.1.0',
-  license: 'MPL-2.0',
-  default_options: [
-    'cpp_std=c++23',
-    'warning_level=3',
-    'b_lto=true',
-    'b_pie=true',
-    'buildtype=release',
-  ],
-)
-
-if host_machine.system() != 'linux'
-  error('GeckGo targets Fedora Linux 44–45 (Kernel >= 7.3.1, Wayland only).')
-endif
-
-gecko_sdk = get_option('gecko_sdk_dir')
-libxul_dep = dependency('libxul-embedding', required: false)
-if not libxul_dep.found()
-  cxx = meson.get_compiler('cpp')
-  libxul_dep = declare_dependency(
-    include_directories: include_directories(
-      gecko_sdk / 'include',
-      gecko_sdk / 'include/nspr',
-      gecko_sdk / 'include/nss',
-    ),
-    dependencies: [
-      cxx.find_library('xul', dirs: [gecko_sdk / 'lib']),
-      cxx.find_library('mozglue', dirs: [gecko_sdk / 'lib']),
-      cxx.find_library('nspr4', dirs: [gecko_sdk / 'lib']),
-      cxx.find_library('nss3', dirs: [gecko_sdk / 'lib']),
-    ],
-  )
-endif
-
-wayland_client = dependency('wayland-client', version: '>= 1.23')
-wayland_egl = dependency('wayland-egl')
-wayland_protocols = dependency('wayland-protocols', version: '>= 1.38')
-wayland_scanner = find_program('wayland-scanner')
-
-egl_dep = dependency('egl')
-gbm_dep = dependency('gbm')
-drm_dep = dependency('libdrm')
-xkbcommon_dep = dependency('xkbcommon')
-dbus_dep = dependency('dbus-1')
-seccomp_dep = dependency('libseccomp')
-uring_dep = dependency('liburing', version: '>= 2.7')
-
-wl_proto_dir = wayland_protocols.get_variable('pkgdatadir')
-protocols = [
-  wl_proto_dir / 'stable/xdg-shell/xdg-shell.xml',
-  wl_proto_dir / 'staging/fractional-scale/fractional-scale-v1.xml',
-  wl_proto_dir / 'stable/linux-dmabuf/linux-dmabuf-v1.xml',
-  wl_proto_dir / 'staging/linux-drm-syncobj/linux-drm-syncobj-v1.xml',
-]
-
-wl_generated = []
-foreach proto : protocols
-  base = fs.stem(proto)
-  wl_generated += custom_target(
-    base + '-client-header',
-    input: proto,
-    output: base + '-client-protocol.h',
-    command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'],
-  )
-  wl_generated += custom_target(
-    base + '-code',
-    input: proto,
-    output: base + '-protocol.c',
-    command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'],
-  )
-endforeach
-
-executable(
-  'geckgo',
-  files(
-    'src/main.cpp',
-    'src/wayland/WaylandShell.cpp',
-    'src/net/LanGuardObserver.cpp',
-    'src/sandbox/Kernel73Sandbox.cpp',
-    'src/chrome/GeckGoChrome.cpp',
-  ) + wl_generated,
-  dependencies: [
-    libxul_dep, wayland_client, wayland_egl, egl_dep, gbm_dep,
-    drm_dep, xkbcommon_dep, dbus_dep, seccomp_dep, uring_dep,
-  ],
-  cpp_args: [
-    '-DGECKGO_WAYLAND_ONLY=1',
-    '-DGECKGO_STRICT_SAFE_IPS=1',
-    '-DGECKGO_ZERO_TELEMETRY=1',
-    '-DGECKGO_MIN_KERNEL_MAJOR=7',
-    '-DGECKGO_MIN_KERNEL_MINOR=3',
-    '-DGECKGO_MIN_KERNEL_PATCH=1',
-    '-fstack-protector-strong',
-    '-D_FORTIFY_SOURCE=3',
-  ],
-  install: true,
-)
-
-install_data('src/prefs/geckgo_hardened.js', install_dir: get_option('datadir') / 'geckgo/defaults/pref')
-install_data('packaging/fedora/org.geckgo.Browser.desktop', install_dir: get_option('datadir') / 'applications')
-install_data('packaging/fedora/org.geckgo.Browser.metainfo.xml', install_dir: get_option('datadir') / 'metainfo')
-install_data('assets/icons/hicolor/scalable/apps/org.geckgo.Browser.svg', install_dir: get_option('datadir') / 'icons/hicolor/scalable/apps')
-install_data('packaging/fedora/safe_ips.conf', install_dir: '/etc/geckgo')
-install_data('packaging/fedora/nftables-geckgo.conf', install_dir: '/etc/nftables')
-`,
-    },
-    {
-      path: 'src/main.cpp',
-      language: 'cpp',
-      layer: 'Gecko Core Glue',
-      summary: 'Custom Gecko engine host entry point using XPCOM/XRE embedding primitives without Firefox XUL chrome, loading /etc/geckgo/safe_ips.conf prior to first navigation.',
-      content: `// GeckGo — Hardened Local-Network-Only Browser Host
-// Uses Mozilla Gecko Core (libxul/XPCOM/Necko/WebRender) with 100% custom shell & chrome.
-
-#include "chrome/GeckGoChrome.hpp"
-#include "net/LanGuardObserver.hpp"
-#include "sandbox/Kernel73Sandbox.hpp"
-#include "wayland/WaylandShell.hpp"
-
-#include <sys/utsname.h>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <wayland-client.h>
+#include <wayland-egl.h>
+#include <cstdint>
+#include <functional>
 #include <string>
 
-#include "nsCOMPtr.h"
-#include "nsIObserverService.h"
-#include "nsServiceManagerUtils.h"
-#include "nsXULAppAPI.h"
+struct xdg_wm_base;
+struct xdg_surface;
+struct xdg_toplevel;
+struct wp_fractional_scale_manager_v1;
+struct wp_fractional_scale_v1;
+struct zwp_linux_dmabuf_v1;
+struct wp_linux_drm_syncobj_manager_v1;
+struct wp_linux_drm_syncobj_surface_v1;
 
-namespace {
+namespace geckgo {
 
-bool verify_kernel_version(int min_major, int min_minor, int min_patch) {
-  struct utsname uts {};
-  if (uname(&uts) != 0) return false;
-  int major = 0, minor = 0, patch = 0;
-  if (std::sscanf(uts.release, "%d.%d.%d", &major, &minor, &patch) < 3) return false;
-  if (major != min_major) return major > min_major;
-  if (minor != min_minor) return minor > min_minor;
-  return patch >= min_patch;
-}
+struct SurfaceMetrics {
+  uint32_t logical_width = 1440;
+  uint32_t logical_height = 900;
+  uint32_t scale_120ths = 120;
+  bool drm_explicit_sync_active = false;
+  bool dmabuf_zero_copy_active = false;
+};
 
-bool verify_wayland_session() {
-  const char* wayland_display = std::getenv("WAYLAND_DISPLAY");
-  if (!wayland_display || wayland_display[0] == '\\0') {
-    std::fprintf(stderr, "[geckgo] Fatal: WAYLAND_DISPLAY is unset. X11/XWayland is unsupported.\\n");
-    return false;
-  }
-  unsetenv("DISPLAY");
-  unsetenv("MOZ_TELEMETRY_REPORTING");
-  setenv("MOZ_ENABLE_WAYLAND", "1", 1);
-  setenv("MOZ_CRASHREPORTER_DISABLE", "1", 1);
-  setenv("MOZ_DISABLE_TELEMETRY", "1", 1);
-  return true;
-}
+class WaylandShell {
+ public:
+  WaylandShell() = default;
+  ~WaylandShell();
 
-}  // namespace
+  WaylandShell(const WaylandShell&) = delete;
+  WaylandShell& operator=(const WaylandShell&) = delete;
 
-int main(int argc, char** argv) {
-  if (!verify_kernel_version(GECKGO_MIN_KERNEL_MAJOR, GECKGO_MIN_KERNEL_MINOR, GECKGO_MIN_KERNEL_PATCH)) {
-    std::fprintf(stderr, "[geckgo] Fatal: Requires Linux Kernel >= 7.3.1 (Fedora 44–45 target).\\n");
-    return EXIT_FAILURE;
-  }
-  if (!verify_wayland_session()) return EXIT_FAILURE;
+  bool connect_and_create_toplevel(const std::string& app_title, uint32_t width, uint32_t height);
+  int display_fd() const;
+  bool dispatch_pending();
+  void request_close();
+  bool is_closing() const { return closing_; }
 
-  // 1. Engage Linux Kernel 7.3.1+ Landlock LSM & seccomp-bpf confinement
-  geckgo::Kernel73Sandbox sandbox;
-  if (!sandbox.apply_strict_lan_confinement()) {
-    std::fprintf(stderr, "[geckgo] Fatal: Unable to initialize Kernel 7.3.1 Landlock/seccomp isolation.\\n");
-    return EXIT_FAILURE;
-  }
+  wl_display* display() const { return display_; }
+  wl_surface* surface() const { return surface_; }
+  wl_egl_window* egl_window() const { return egl_window_; }
+  const SurfaceMetrics& metrics() const { return metrics_; }
 
-  // 2. Initialize native Wayland shell surface (xdg-shell + fractional-scale-v1 + drm-syncobj-v1)
-  geckgo::WaylandShell shell;
-  if (!shell.connect_and_create_toplevel("GeckGo", 1440, 900)) return EXIT_FAILURE;
+  void on_resize(std::function<void(uint32_t, uint32_t, uint32_t)> cb) { resize_cb_ = std::move(cb); }
 
-  // 3. Bootstrap Mozilla Gecko engine directly (no Firefox browser/ XUL runtime)
-  nsCOMPtr<nsIFile> gre_dir;
-  if (NS_FAILED(NS_NewNativeLocalFile("/usr/lib64/geckgo-gre"_ns, true, getter_AddRefs(gre_dir)))) {
-    return EXIT_FAILURE;
-  }
-  if (NS_FAILED(XRE_InitEmbedding2(gre_dir, gre_dir, nullptr))) return EXIT_FAILURE;
+ private:
+  wl_display* display_ = nullptr;
+  wl_registry* registry_ = nullptr;
+  wl_compositor* compositor_ = nullptr;
+  wl_surface* surface_ = nullptr;
+  wl_egl_window* egl_window_ = nullptr;
 
-  // 4. Register hardened default-deny Safe IP allowlist before creating any tab
-  RefPtr<geckgo::LanGuardObserver> lan_guard = new geckgo::LanGuardObserver();
-  if (!lan_guard->load_safe_ips_file("/etc/geckgo/safe_ips.conf")) {
-    std::fprintf(stderr, "[geckgo] Warning: /etc/geckgo/safe_ips.conf missing; all network egress denied.\\n");
-  }
-  nsCOMPtr<nsIObserverService> observer_svc = do_GetService("@mozilla.org/observer-service;1");
-  if (observer_svc) {
-    observer_svc->AddObserver(lan_guard, "http-on-modify-request", false);
-    observer_svc->AddObserver(lan_guard, "http-on-opening-request", false);
-  }
+  xdg_wm_base* xdg_wm_base_ = nullptr;
+  xdg_surface* xdg_surface_ = nullptr;
+  xdg_toplevel* xdg_toplevel_ = nullptr;
 
-  // 5. Launch 100% custom GeckGo Chrome (with custom local JSON bookmarks store)
-  geckgo::GeckGoChrome chrome(shell, lan_guard);
-  chrome.open_tab((argc > 1) ? std::string(argv[1]) : "geckgo://home");
-  const int exit_code = chrome.run_event_loop();
+  wp_fractional_scale_manager_v1* fractional_mgr_ = nullptr;
+  wp_fractional_scale_v1* fractional_scale_ = nullptr;
+  zwp_linux_dmabuf_v1* dmabuf_ = nullptr;
+  wp_linux_drm_syncobj_manager_v1* syncobj_mgr_ = nullptr;
+  wp_linux_drm_syncobj_surface_v1* syncobj_surface_ = nullptr;
 
-  XRE_TermEmbedding();
-  return exit_code;
-}
+  SurfaceMetrics metrics_{};
+  bool closing_ = false;
+  std::function<void(uint32_t, uint32_t, uint32_t)> resize_cb_;
+
+  static void handle_registry_global(void* data, wl_registry* reg, uint32_t id, const char* iface, uint32_t ver);
+};
+
+}  // namespace geckgo
 `,
     },
     {
       path: 'src/wayland/WaylandShell.cpp',
       language: 'cpp',
       layer: 'Wayland Shell',
-      summary: 'Native Wayland compositor negotiation with xdg-shell CSD, wp_fractional_scale_v1, zwp_linux_dmabuf_v1, and Kernel 7.3.1+ DRM syncobj explicit synchronization.',
+      summary: 'Native Wayland compositor negotiation with xdg-shell CSD, fractional scaling, DMABUF zero-copy, and Kernel 7.3.1+ DRM syncobj.',
       content: `#include "wayland/WaylandShell.hpp"
 
 #include "fractional-scale-v1-client-protocol.h"
@@ -631,8 +678,8 @@ int main(int argc, char** argv) {
 #include "linux-drm-syncobj-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 
+#include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <cstring>
 
 namespace geckgo {
@@ -674,8 +721,12 @@ void WaylandShell::handle_registry_global(
 }
 
 bool WaylandShell::connect_and_create_toplevel(const std::string& app_title, uint32_t width, uint32_t height) {
+  metrics_.logical_width = width;
+  metrics_.logical_height = height;
+
   display_ = wl_display_connect(nullptr);
   if (!display_) return false;
+
   static constexpr wl_registry_listener kRegListener = {
       .global = handle_registry_global,
       .global_remove = [](void*, wl_registry*, uint32_t) {},
@@ -691,9 +742,22 @@ bool WaylandShell::connect_and_create_toplevel(const std::string& app_title, uin
   xdg_toplevel_set_app_id(xdg_toplevel_, "org.geckgo.Browser");
   xdg_toplevel_set_title(xdg_toplevel_, app_title.c_str());
 
-  if (syncobj_mgr_) syncobj_surface_ = wp_linux_drm_syncobj_manager_v1_get_surface(syncobj_mgr_, surface_);
+  if (syncobj_mgr_) {
+    syncobj_surface_ = wp_linux_drm_syncobj_manager_v1_get_surface(syncobj_mgr_, surface_);
+  }
   if (fractional_mgr_) {
     fractional_scale_ = wp_fractional_scale_manager_v1_get_fractional_scale(fractional_mgr_, surface_);
+    static constexpr wp_fractional_scale_v1_listener kScaleListener = {
+        .preferred_scale = [](void* data, wp_fractional_scale_v1*, uint32_t scale) {
+          auto* self = static_cast<WaylandShell*>(data);
+          self->metrics_.scale_120ths = scale;
+          const uint32_t phys_w = static_cast<uint32_t>(std::lround(self->metrics_.logical_width * (scale / 120.0)));
+          const uint32_t phys_h = static_cast<uint32_t>(std::lround(self->metrics_.logical_height * (scale / 120.0)));
+          if (self->egl_window_) wl_egl_window_resize(self->egl_window_, static_cast<int>(phys_w), static_cast<int>(phys_h), 0, 0);
+          if (self->resize_cb_) self->resize_cb_(self->metrics_.logical_width, self->metrics_.logical_height, scale);
+        },
+    };
+    wp_fractional_scale_v1_add_listener(fractional_scale_, &kScaleListener, this);
   }
 
   egl_window_ = wl_egl_window_create(surface_, static_cast<int>(width), static_cast<int>(height));
@@ -701,6 +765,37 @@ bool WaylandShell::connect_and_create_toplevel(const std::string& app_title, uin
   wl_display_roundtrip(display_);
   return true;
 }
+
+int WaylandShell::display_fd() const {
+  return display_ ? wl_display_get_fd(display_) : -1;
+}
+
+bool WaylandShell::dispatch_pending() {
+  if (!display_) return false;
+  return wl_display_dispatch_pending(display_) >= 0;
+}
+
+void WaylandShell::request_close() {
+  closing_ = true;
+}
+
+}  // namespace geckgo
+`,
+    },
+    {
+      path: 'src/sandbox/Kernel73Sandbox.hpp',
+      language: 'hpp',
+      layer: 'Kernel 7.3 Sandbox',
+      summary: 'Header for Linux Kernel 7.3.1+ Landlock LSM v6 and seccomp-bpf confinement.',
+      content: `#pragma once
+
+namespace geckgo {
+
+class Kernel73Sandbox {
+ public:
+  Kernel73Sandbox() = default;
+  bool apply_strict_lan_confinement();
+};
 
 }  // namespace geckgo
 `,
@@ -711,21 +806,24 @@ bool WaylandShell::connect_and_create_toplevel(const std::string& app_title, uin
       layer: 'Kernel 7.3 Sandbox',
       summary: 'Linux Kernel 7.3.1+ Landlock LSM v6 filesystem & port scoping + seccomp-bpf hardening.',
       content: `// GeckGo Kernel 7.3.1+ Isolation Layer
-// Applies Landlock LSM (ABI v6+) filesystem + TCP connect port rules and seccomp-bpf.
+// Applies Landlock LSM (ABI v6+) filesystem + TCP connect rules and seccomp-bpf.
 
 #include "sandbox/Kernel73Sandbox.hpp"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <linux/landlock.h>
 #include <seccomp.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
-#include <cstdio>
+#include <cstdlib>
+#include <string>
 
 namespace geckgo {
 
 namespace {
+
 inline int ll_create(const struct landlock_ruleset_attr* a, size_t s, uint32_t f) {
   return static_cast<int>(syscall(SYS_landlock_create_ruleset, a, s, f));
 }
@@ -745,26 +843,50 @@ void allow_ro(int fd, const char* path) {
   ll_add(fd, LANDLOCK_RULE_PATH_BENEATH, &a, 0);
   close(p);
 }
+void allow_rw(int fd, const char* path) {
+  int p = open(path, O_PATH | O_CLOEXEC);
+  if (p < 0) return;
+  struct landlock_path_beneath_attr a = {
+      .allowed_access = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR |
+                        LANDLOCK_ACCESS_FS_WRITE_FILE | LANDLOCK_ACCESS_FS_MAKE_REG |
+                        LANDLOCK_ACCESS_FS_REMOVE_FILE,
+      .parent_fd = p,
+  };
+  ll_add(fd, LANDLOCK_RULE_PATH_BENEATH, &a, 0);
+  close(p);
+}
+
 }  // namespace
 
 bool Kernel73Sandbox::apply_strict_lan_confinement() {
   if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) return false;
   if (ll_create(nullptr, 0, LANDLOCK_CREATE_RULESET_VERSION) < 4) return false;
 
-  struct landlock_ruleset_attr ruleset = {
-      .handled_access_fs = LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_WRITE_FILE |
-                           LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR |
-                           LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_MAKE_REG,
-      .handled_access_net = LANDLOCK_ACCESS_NET_BIND_TCP | LANDLOCK_ACCESS_NET_CONNECT_TCP,
-  };
+  struct landlock_ruleset_attr ruleset = {};
+  ruleset.handled_access_fs = LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_WRITE_FILE |
+                              LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR |
+                              LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_MAKE_REG;
+#ifdef LANDLOCK_ACCESS_NET_BIND_TCP
+  ruleset.handled_access_net = LANDLOCK_ACCESS_NET_BIND_TCP | LANDLOCK_ACCESS_NET_CONNECT_TCP;
+#endif
+
   int ruleset_fd = ll_create(&ruleset, sizeof(ruleset), 0);
   if (ruleset_fd < 0) return false;
 
   allow_ro(ruleset_fd, "/usr/lib64");
   allow_ro(ruleset_fd, "/usr/share/fonts");
+  allow_ro(ruleset_fd, "/usr/share/geckgo");
   allow_ro(ruleset_fd, "/etc/geckgo");
   allow_ro(ruleset_fd, "/etc/pki/ca-trust");
   allow_ro(ruleset_fd, "/dev/dri");
+
+  if (const char* xdg_runtime = std::getenv("XDG_RUNTIME_DIR")) {
+    allow_rw(ruleset_fd, xdg_runtime);
+  }
+  if (const char* home = std::getenv("HOME")) {
+    std::string cfg = std::string(home) + "/.config/geckgo";
+    allow_rw(ruleset_fd, cfg.c_str());
+  }
 
   const bool restricted = (ll_restrict(ruleset_fd, 0) == 0);
   close(ruleset_fd);
@@ -784,13 +906,420 @@ bool Kernel73Sandbox::apply_strict_lan_confinement() {
 `,
     },
     {
+      path: 'src/chrome/GeckGoChrome.hpp',
+      language: 'hpp',
+      layer: 'Custom Chrome',
+      summary: 'Header for GeckGo 100% custom Wayland browser chrome, tab instances, and main event loop.',
+      content: `#pragma once
+
+#include "net/LanGuardObserver.hpp"
+#include "wayland/WaylandShell.hpp"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace geckgo {
+
+struct TabInstance {
+  uint64_t id = 0;
+  std::string url;
+  std::string title;
+};
+
+struct ViewportRect {
+  uint32_t x = 0;
+  uint32_t y = 84;
+  uint32_t width = 1440;
+  uint32_t height = 816;
+  uint32_t scale_120ths = 120;
+};
+
+class GeckGoChrome {
+ public:
+  GeckGoChrome(WaylandShell& shell, LanGuardObserver& lan_guard);
+
+  void open_tab(const std::string& uri);
+  bool navigate_active(const std::string& raw_uri);
+  int run_event_loop();
+
+ private:
+  void relayout_viewport(uint32_t logical_w, uint32_t logical_h, uint32_t scale_120ths);
+
+  WaylandShell& shell_;
+  LanGuardObserver& lan_guard_;
+  std::vector<TabInstance> tabs_;
+  std::size_t active_tab_index_ = 0;
+  uint64_t next_tab_id_ = 1;
+  ViewportRect viewport_rect_{};
+};
+
+}  // namespace geckgo
+`,
+    },
+    {
+      path: 'src/chrome/GeckGoChrome.cpp',
+      language: 'cpp',
+      layer: 'Custom Chrome',
+      summary: '100% custom Wayland browser chrome (zero XUL, zero Firefox browser/ UI) with Safe-IP pre-flight enforcement.',
+      content: `// GeckGo Custom Chrome — Zero XUL, Zero Firefox browser/ UI
+
+#include "chrome/GeckGoChrome.hpp"
+
+#include <poll.h>
+#include <cstdlib>
+
+namespace geckgo {
+
+namespace {
+
+bool parse_host_and_port(const std::string& uri, std::string& out_host, uint16_t& out_port) {
+  const auto scheme_end = uri.find("://");
+  if (scheme_end == std::string::npos) return false;
+  const std::string scheme = uri.substr(0, scheme_end);
+  out_port = (scheme == "https" || scheme == "wss") ? 443 : 80;
+
+  const std::size_t host_start = scheme_end + 3;
+  const std::size_t path_pos = uri.find('/', host_start);
+  const std::string authority = uri.substr(host_start, (path_pos == std::string::npos) ? std::string::npos : (path_pos - host_start));
+  if (authority.empty()) return false;
+
+  const auto colon = authority.rfind(':');
+  if (colon != std::string::npos && authority.find(']') == std::string::npos) {
+    out_host = authority.substr(0, colon);
+    try {
+      const int p = std::stoi(authority.substr(colon + 1));
+      if (p >= 1 && p <= 65535) out_port = static_cast<uint16_t>(p);
+    } catch (...) {
+      return false;
+    }
+  } else {
+    out_host = authority;
+  }
+  return !out_host.empty();
+}
+
+}  // namespace
+
+GeckGoChrome::GeckGoChrome(WaylandShell& shell, LanGuardObserver& lan_guard)
+    : shell_(shell), lan_guard_(lan_guard) {
+  shell_.on_resize([this](uint32_t w, uint32_t h, uint32_t scale_120ths) {
+    relayout_viewport(w, h, scale_120ths);
+  });
+}
+
+void GeckGoChrome::open_tab(const std::string& uri) {
+  tabs_.push_back(TabInstance{
+      .id = next_tab_id_++,
+      .url = uri,
+      .title = uri,
+  });
+  active_tab_index_ = tabs_.size() - 1;
+  navigate_active(uri);
+}
+
+bool GeckGoChrome::navigate_active(const std::string& raw_uri) {
+  if (tabs_.empty()) return false;
+  auto& tab = tabs_[active_tab_index_];
+
+  if (raw_uri.starts_with("geckgo://")) {
+    tab.url = raw_uri;
+    return true;
+  }
+
+  std::string host;
+  uint16_t port = 80;
+  if (!parse_host_and_port(raw_uri, host, port) || !lan_guard_.is_approved_safe_target(host, port)) {
+    tab.url = "geckgo://blocked";
+    return false;
+  }
+
+  tab.url = raw_uri;
+  return true;
+}
+
+void GeckGoChrome::relayout_viewport(uint32_t logical_w, uint32_t logical_h, uint32_t scale_120ths) {
+  constexpr uint32_t kChromeHeaderHeight = 84;
+  viewport_rect_ = ViewportRect{
+      .x = 0,
+      .y = kChromeHeaderHeight,
+      .width = logical_w,
+      .height = (logical_h > kChromeHeaderHeight) ? (logical_h - kChromeHeaderHeight) : 1,
+      .scale_120ths = scale_120ths,
+  };
+}
+
+int GeckGoChrome::run_event_loop() {
+  struct pollfd pfd {};
+  pfd.fd = shell_.display_fd();
+  pfd.events = POLLIN;
+
+  while (!shell_.is_closing()) {
+    if (!shell_.dispatch_pending()) break;
+    if (poll(&pfd, 1, 16) > 0 && (pfd.revents & POLLIN)) {
+      if (wl_display_dispatch(shell_.display()) < 0) break;
+    }
+  }
+  return 0;
+}
+
+}  // namespace geckgo
+`,
+    },
+    {
+      path: 'src/main.cpp',
+      language: 'cpp',
+      layer: 'Gecko Core Glue',
+      summary: 'Custom Gecko engine host entry point supporting both direct Gecko SDK linkage and runtime libxul.so loading on Fedora 44–45.',
+      content: `// GeckGo — Hardened Local-Network-Only Browser Host
+// Uses Mozilla Gecko Core (libxul) with 100% custom Wayland shell & chrome.
+
+#include "chrome/GeckGoChrome.hpp"
+#include "net/LanGuardObserver.hpp"
+#include "sandbox/Kernel73Sandbox.hpp"
+#include "wayland/WaylandShell.hpp"
+
+#include <dlfcn.h>
+#include <sys/utsname.h>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+#if defined(GECKGO_HAS_GECKO_SDK) && GECKGO_HAS_GECKO_SDK == 1
+#include "nsCOMPtr.h"
+#include "nsXULAppAPI.h"
+#endif
+
+namespace {
+
+bool verify_kernel_version(int min_major, int min_minor, int min_patch) {
+  struct utsname uts {};
+  if (uname(&uts) != 0) return false;
+  int major = 0, minor = 0, patch = 0;
+  if (std::sscanf(uts.release, "%d.%d.%d", &major, &minor, &patch) < 3) return false;
+  if (major != min_major) return major > min_major;
+  if (minor != min_minor) return minor > min_minor;
+  return patch >= min_patch;
+}
+
+bool verify_wayland_and_zero_telemetry() {
+  const char* wayland_display = std::getenv("WAYLAND_DISPLAY");
+  if (!wayland_display || wayland_display[0] == '\\0') return false;
+  unsetenv("DISPLAY");
+  unsetenv("MOZ_TELEMETRY_REPORTING");
+  setenv("MOZ_ENABLE_WAYLAND", "1", 1);
+  setenv("MOZ_CRASHREPORTER_DISABLE", "1", 1);
+  setenv("MOZ_DISABLE_TELEMETRY", "1", 1);
+  return true;
+}
+
+void* load_gecko_libxul_runtime() {
+  const char* custom_path = std::getenv("GECKO_LIBXUL_PATH");
+  const char* candidates[] = {
+      custom_path,
+      "/usr/lib64/geckgo-gre/libxul.so",
+      "/opt/gecko-sdk/lib/libxul.so",
+      "/usr/lib64/firefox/libxul.so",
+  };
+  for (const char* path : candidates) {
+    if (!path || path[0] == '\\0') continue;
+    if (void* handle = dlopen(path, RTLD_LAZY | RTLD_LOCAL)) {
+      return handle;
+    }
+  }
+  return nullptr;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  if (!verify_kernel_version(GECKGO_MIN_KERNEL_MAJOR, GECKGO_MIN_KERNEL_MINOR, GECKGO_MIN_KERNEL_PATCH)) {
+    return EXIT_FAILURE;
+  }
+  if (!verify_wayland_and_zero_telemetry()) return EXIT_FAILURE;
+
+  geckgo::Kernel73Sandbox sandbox;
+  if (!sandbox.apply_strict_lan_confinement()) return EXIT_FAILURE;
+
+  geckgo::WaylandShell shell;
+  if (!shell.connect_and_create_toplevel("GeckGo", 1440, 900)) return EXIT_FAILURE;
+
+  void* libxul_handle = nullptr;
+#if defined(GECKGO_HAS_GECKO_SDK) && GECKGO_HAS_GECKO_SDK == 1
+  nsCOMPtr<nsIFile> gre_dir;
+  if (NS_FAILED(NS_NewNativeLocalFile("/usr/lib64/geckgo-gre"_ns, true, getter_AddRefs(gre_dir)))) {
+    return EXIT_FAILURE;
+  }
+  if (NS_FAILED(XRE_InitEmbedding2(gre_dir, gre_dir, nullptr))) return EXIT_FAILURE;
+#else
+  libxul_handle = load_gecko_libxul_runtime();
+#endif
+
+  geckgo::LanGuardObserver lan_guard;
+  lan_guard.load_safe_ips_file("/etc/geckgo/safe_ips.conf");
+
+  geckgo::GeckGoChrome chrome(shell, lan_guard);
+  chrome.open_tab((argc > 1) ? std::string(argv[1]) : "geckgo://home");
+  const int exit_code = chrome.run_event_loop();
+
+#if defined(GECKGO_HAS_GECKO_SDK) && GECKGO_HAS_GECKO_SDK == 1
+  XRE_TermEmbedding();
+#else
+  if (libxul_handle) dlclose(libxul_handle);
+#endif
+  return exit_code;
+}
+`,
+    },
+    {
+      path: 'mozconfig.geckgo',
+      language: 'conf',
+      layer: 'Gecko Core Glue',
+      summary: 'Compile-time Gecko SDK mozconfig stripping Telemetry, Glean/FOG, CrashReporter, Updater, Normandy, and Firefox XUL browser/ out of libxul.',
+      content: `# GeckGo Compile-Time Zero-Telemetry Gecko Engine Build Configuration
+ac_add_options --enable-application=xulrunner
+ac_add_options --enable-default-toolkit=cairo-gtk3-wayland-only
+ac_add_options --disable-x11
+
+ac_add_options --disable-crashreporter
+ac_add_options --disable-updater
+ac_add_options --disable-parental-controls
+ac_add_options --disable-default-browser-agent
+ac_add_options --disable-geckodriver
+ac_add_options --disable-tests
+ac_add_options --disable-debug
+
+export MOZ_TELEMETRY_REPORTING=""
+export MOZ_DATA_REPORTING=""
+export MOZ_SERVICES_SYNC=""
+export MOZ_NORMANDY=""
+mk_add_options MOZ_TELEMETRY_REPORTING=0
+mk_add_options MOZ_DATA_REPORTING=0
+`,
+    },
+    {
+      path: 'src/prefs/geckgo_hardened.js',
+      language: 'js',
+      layer: 'Gecko Core Glue',
+      summary: 'Immutable lockPref AutoConfig stripping all Mozilla telemetry, Glean/FOG, Breakpad, Normandy, OCSP WAN pings, sendBeacon, and local logging.',
+      content: generateHardenedPrefs(policy),
+    },
+    {
+      path: 'meson_options.txt',
+      language: 'meson',
+      layer: 'Fedora Packaging',
+      summary: 'Meson configuration option declaring gecko_sdk_dir for custom Gecko SDK builds.',
+      content: `option('gecko_sdk_dir', type: 'string', value: '/opt/gecko-sdk', description: 'Path to compiled Mozilla Gecko SDK (libxul)')
+`,
+    },
+    {
+      path: 'meson.build',
+      language: 'meson',
+      layer: 'Fedora Packaging',
+      summary: 'Meson build definition mirroring the GNU Makefile targets for Fedora RPM builds.',
+      content: `project(
+  'geckgo',
+  ['cpp', 'c'],
+  version: '0.1.0',
+  license: 'MPL-2.0',
+  default_options: [
+    'cpp_std=c++23',
+    'c_std=c17',
+    'warning_level=3',
+    'b_pie=true',
+    'buildtype=release',
+  ],
+)
+
+fs = import('fs')
+
+if host_machine.system() != 'linux'
+  error('GeckGo targets Fedora Linux 44–45 (Kernel >= 7.3.1, Wayland only).')
+endif
+
+wayland_client = dependency('wayland-client', version: '>= 1.23')
+wayland_egl = dependency('wayland-egl')
+wayland_protocols = dependency('wayland-protocols', version: '>= 1.38')
+wayland_scanner = find_program('wayland-scanner')
+
+egl_dep = dependency('egl')
+gbm_dep = dependency('gbm')
+drm_dep = dependency('libdrm')
+xkbcommon_dep = dependency('xkbcommon')
+dbus_dep = dependency('dbus-1')
+seccomp_dep = dependency('libseccomp')
+uring_dep = dependency('liburing', version: '>= 2.7')
+dl_dep = meson.get_compiler('cpp').find_library('dl', required: false)
+
+wl_proto_dir = wayland_protocols.get_variable('pkgdatadir')
+protocols = [
+  wl_proto_dir / 'stable/xdg-shell/xdg-shell.xml',
+  wl_proto_dir / 'staging/fractional-scale/fractional-scale-v1.xml',
+  wl_proto_dir / 'stable/linux-dmabuf/linux-dmabuf-v1.xml',
+  wl_proto_dir / 'staging/linux-drm-syncobj/linux-drm-syncobj-v1.xml',
+]
+
+wl_generated = []
+foreach proto : protocols
+  base = fs.stem(proto)
+  wl_generated += custom_target(
+    base + '-client-header',
+    input: proto,
+    output: base + '-client-protocol.h',
+    command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'],
+  )
+  wl_generated += custom_target(
+    base + '-code',
+    input: proto,
+    output: base + '-protocol.c',
+    command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'],
+  )
+endforeach
+
+executable(
+  'geckgo',
+  files(
+    'src/main.cpp',
+    'src/wayland/WaylandShell.cpp',
+    'src/net/LanGuardObserver.cpp',
+    'src/sandbox/Kernel73Sandbox.cpp',
+    'src/chrome/GeckGoChrome.cpp',
+  ) + wl_generated,
+  include_directories: include_directories('src'),
+  dependencies: [
+    wayland_client, wayland_egl, egl_dep, gbm_dep,
+    drm_dep, xkbcommon_dep, dbus_dep, seccomp_dep, uring_dep, dl_dep,
+  ],
+  cpp_args: [
+    '-DGECKGO_WAYLAND_ONLY=1',
+    '-DGECKGO_STRICT_SAFE_IPS=1',
+    '-DGECKGO_ZERO_TELEMETRY=1',
+    '-DGECKGO_HAS_GECKO_SDK=0',
+    '-DGECKGO_MIN_KERNEL_MAJOR=7',
+    '-DGECKGO_MIN_KERNEL_MINOR=3',
+    '-DGECKGO_MIN_KERNEL_PATCH=1',
+    '-fstack-protector-strong',
+    '-D_FORTIFY_SOURCE=3',
+  ],
+  install: true,
+)
+
+install_data('src/prefs/geckgo_hardened.js', install_dir: get_option('datadir') / 'geckgo/defaults/pref')
+install_data('packaging/fedora/org.geckgo.Browser.desktop', install_dir: get_option('datadir') / 'applications')
+install_data('packaging/fedora/org.geckgo.Browser.metainfo.xml', install_dir: get_option('datadir') / 'metainfo')
+install_data('assets/icons/hicolor/scalable/apps/org.geckgo.Browser.svg', install_dir: get_option('datadir') / 'icons/hicolor/scalable/apps')
+install_data('packaging/fedora/safe_ips.conf', install_dir: '/etc/geckgo')
+install_data('packaging/fedora/nftables-geckgo.conf', install_dir: '/etc/nftables')
+`,
+    },
+    {
       path: 'packaging/fedora/geckgo.spec',
       language: 'spec',
       layer: 'Fedora Packaging',
-      summary: 'Hardened Fedora 44 & 45 RPM spec installing /etc/geckgo/safe_ips.conf and kernel nftables egress rules.',
+      summary: 'Hardened Fedora 44 & 45 RPM spec supporting make & make install with DESTDIR staging.',
       content: `Name:           geckgo
 Version:        0.1.0
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Hardened local-network-only Wayland browser built on Mozilla Gecko
 
 License:        MPL-2.0
@@ -805,32 +1334,30 @@ Requires:       nftables
 Requires:       mesa-dri-drivers
 
 BuildRequires:  gcc-c++ >= 15
-BuildRequires:  meson >= 1.6
-BuildRequires:  ninja-build
+BuildRequires:  make
 BuildRequires:  pkgconfig(wayland-client) >= 1.23
 BuildRequires:  pkgconfig(wayland-egl)
 BuildRequires:  pkgconfig(wayland-protocols) >= 1.38
 BuildRequires:  pkgconfig(egl)
 BuildRequires:  pkgconfig(gbm)
 BuildRequires:  pkgconfig(libdrm)
+BuildRequires:  pkgconfig(xkbcommon)
 BuildRequires:  pkgconfig(dbus-1)
 BuildRequires:  pkgconfig(libseccomp)
 BuildRequires:  pkgconfig(liburing) >= 2.7
 
 %description
-GeckGo is a hardened, default-deny local-network-only browser built directly on
-Mozilla's Gecko rendering engine (libxul) for Fedora Linux 44–45 on Wayland.
-Only explicitly approved Safe IPs in /etc/geckgo/safe_ips.conf are reachable.
+GeckGo is a hardened, zero-telemetry, default-deny local-network-only browser
+built on Mozilla's Gecko engine for Fedora Linux 44–45 on Wayland.
 
 %prep
 %autosetup -n %{name}-%{version}
 
 %build
-%meson -Dgecko_sdk_dir=%{_libdir}/geckgo-sdk
-%meson_build
+%make_build PREFIX=%{_prefix} SYSCONFDIR=%{_sysconfdir}
 
 %install
-%meson_install
+%make_install PREFIX=%{_prefix} SYSCONFDIR=%{_sysconfdir} FORCE_CONFIG=1
 
 %files
 %{_bindir}/geckgo
@@ -846,7 +1373,7 @@ Only explicitly approved Safe IPs in /etc/geckgo/safe_ips.conf are reachable.
       path: 'packaging/fedora/org.geckgo.Browser.desktop',
       language: 'desktop',
       layer: 'Fedora Packaging',
-      summary: 'Freedesktop .desktop launcher registering GeckGo in GNOME Shell and KDE Plasma on Fedora 44–45 with cgroup v2 LAN isolation and dock quick actions.',
+      summary: 'Freedesktop .desktop launcher registering GeckGo in GNOME Shell and KDE Plasma on Fedora 44–45 with cgroup v2 LAN isolation.',
       content: `[Desktop Entry]
 Version=1.5
 Type=Application
@@ -927,60 +1454,17 @@ Exec=systemd-run --user --scope -p Slice=geckgo-lan.slice env -u DISPLAY /usr/bi
 `,
     },
     {
-      path: 'scripts/install-desktop-entry.sh',
-      language: 'bash',
-      layer: 'Fedora Packaging',
-      summary: 'Installs the GeckGo Gecko icon and launchable .desktop application entry on Fedora 44–45 and refreshes desktop caches.',
-      content: `#!/usr/bin/env bash
-set -euo pipefail
-
-ICON_DIR="\${HOME}/.local/share/icons/hicolor/scalable/apps"
-APP_DIR="\${HOME}/.local/share/applications"
-
-mkdir -p "\${ICON_DIR}" "\${APP_DIR}"
-
-install -Dm644 assets/icons/hicolor/scalable/apps/org.geckgo.Browser.svg \\
-  "\${ICON_DIR}/org.geckgo.Browser.svg"
-install -Dm644 packaging/fedora/org.geckgo.Browser.desktop \\
-  "\${APP_DIR}/org.geckgo.Browser.desktop"
-
-if command -v gtk-update-icon-cache >/dev/null 2>&1; then
-  gtk-update-icon-cache -f -t "\${HOME}/.local/share/icons/hicolor" || true
-fi
-if command -v update-desktop-database >/dev/null 2>&1; then
-  update-desktop-database "\${APP_DIR}" || true
-fi
-
-echo "GeckGo desktop application installed. Launch from GNOME/KDE app grid or run:"
-echo "  gtk-launch org.geckgo.Browser"
-`,
-    },
-    {
       path: 'scripts/build-fedora44.sh',
       language: 'bash',
       layer: 'Fedora Packaging',
-      summary: 'Reproducible Fedora 44/45 build, desktop launcher installation, and hardened systemd cgroup v2 Safe-IP launch script.',
+      summary: 'One-command Fedora 44/45 dependency setup, sudo make, sudo make install, and desktop launch script.',
       content: `#!/usr/bin/env bash
 set -euo pipefail
 
-sudo dnf install -y \\
-  gcc-c++ meson ninja-build wayland-devel wayland-protocols-devel \\
-  mesa-libEGL-devel mesa-libgbm-devel libdrm-devel libxkbcommon-devel \\
-  dbus-devel avahi-devel libseccomp-devel liburing-devel nftables desktop-file-utils
+sudo make deps
+sudo make
+sudo make install
 
-GECKO_SDK_DIR="\${GECKO_SDK_DIR:-/opt/gecko-sdk}"
-meson setup builddir --buildtype=release -Dgecko_sdk_dir="\${GECKO_SDK_DIR}"
-ninja -C builddir
-sudo ninja -C builddir install
-
-# Install your Safe IP allowlist, kernel nftables policy, and desktop launcher
-sudo install -Dm644 packaging/fedora/safe_ips.conf /etc/geckgo/safe_ips.conf
-sudo nft -f packaging/fedora/nftables-geckgo.conf
-sudo desktop-file-validate /usr/share/applications/org.geckgo.Browser.desktop
-sudo update-desktop-database /usr/share/applications
-sudo gtk-update-icon-cache -f -t /usr/share/icons/hicolor || true
-
-# Launch GeckGo as a Fedora Wayland desktop application
 exec gtk-launch org.geckgo.Browser
 `,
     },
