@@ -1,0 +1,51 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Adwaita Sans", "Cantarell", "Plus Jakarta Sans", "Liberation Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Adwaita Sans", "Cantarell", "DM Sans", "Liberation Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "Adwaita Mono", "JetBrains Mono", "Liberation Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  code,
+  pre,
+  kbd {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle native Wayland-style scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 134, 156, 0.35) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

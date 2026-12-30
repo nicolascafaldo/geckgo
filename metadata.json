@@ -1,0 +1,8 @@
+{
+  "name": "GeckGo",
+  "description": "A 100% custom local-network-only browser built on Mozilla's Gecko engine for the Linux Wayland ecosystem targeting Fedora 44–45 and Linux Kernel 7.3.1+.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
