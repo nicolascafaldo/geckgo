@@ -1,0 +1,1 @@
+option('gecko_sdk_dir', type: 'string', value: '/opt/gecko-sdk', description: 'Path to compiled Mozilla Gecko SDK (libxul)')

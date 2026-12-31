@@ -1,0 +1,1168 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GeckGo — Architecture, Functions, Flowcharts &amp; Trees</title>
+    <meta
+      name="description"
+      content="Offline technical overview of GeckGo: a hardened, zero-telemetry, local-network-only Gecko browser for Fedora Linux 44–45 Wayland and Kernel 7.3.1+."
+    />
+    <style>
+      :root {
+        --bg: #f5f7fa;
+        --surface: #ffffff;
+        --surface-muted: #f0f3f8;
+        --border: #dde3ee;
+        --text: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #64748b;
+        --accent: #2f6feb;
+        --accent-hover: #255bd1;
+        --accent-soft: rgba(47, 111, 235, 0.1);
+        --allow: #15803d;
+        --allow-bg: rgba(22, 163, 74, 0.1);
+        --deny: #b91c1c;
+        --deny-bg: rgba(220, 38, 38, 0.1);
+        --warn: #b45309;
+        --warn-bg: rgba(217, 119, 6, 0.1);
+        --svg-node: #ffffff;
+        --svg-node-alt: #f8fafc;
+        --svg-stroke: #cbd5e1;
+        --svg-line: #64748b;
+        --code-bg: #f8fafc;
+      }
+
+      [data-theme='dark'] {
+        --bg: #0d1016;
+        --surface: #141923;
+        --surface-muted: #10151f;
+        --border: #222938;
+        --text: #f1f5f9;
+        --text-secondary: #cbd5e1;
+        --text-muted: #94a3b8;
+        --accent: #4c8dff;
+        --accent-hover: #3b7ef0;
+        --accent-soft: rgba(76, 141, 255, 0.14);
+        --allow: #4ade80;
+        --allow-bg: rgba(74, 222, 128, 0.12);
+        --deny: #f87171;
+        --deny-bg: rgba(248, 113, 113, 0.12);
+        --warn: #fbbf24;
+        --warn-bg: rgba(251, 191, 36, 0.12);
+        --svg-node: #161d29;
+        --svg-node-alt: #10151f;
+        --svg-stroke: #2c364b;
+        --svg-line: #64748b;
+        --code-bg: #0b0e14;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: 'Plus Jakarta Sans', 'Cantarell', 'Segoe UI', system-ui, -apple-system, sans-serif;
+        font-size: 15px;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      code,
+      pre,
+      .mono {
+        font-family: 'JetBrains Mono', 'IBM Plex Mono', 'Source Code Pro', ui-monospace, SFMono-Regular, monospace;
+        font-variant-numeric: tabular-nums;
+      }
+
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+      }
+
+      /* Three-Zone Top Bar */
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .topbar-inner {
+        max-width: 1160px;
+        margin: 0 auto;
+        padding: 14px 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 32px;
+      }
+
+      .brand {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--text);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .brand:hover {
+        text-decoration: none;
+      }
+
+      .nav {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        overflow-x: auto;
+      }
+
+      .nav a {
+        color: var(--text-secondary);
+        font-size: 13.5px;
+        font-weight: 500;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: color 150ms ease;
+      }
+
+      .nav a:hover {
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+
+      .btn-primary {
+        border: 1px solid var(--border);
+        background: var(--surface-muted);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 7px 14px;
+        border-radius: 8px;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: background-color 150ms ease, border-color 150ms ease;
+      }
+
+      .btn-primary:hover {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      .btn-primary:focus-visible,
+      .btn-ghost:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      /* Page Container */
+      .container {
+        max-width: 1160px;
+        margin: 0 auto;
+        padding: 40px 28px 72px;
+      }
+
+      section {
+        margin-bottom: 56px;
+        scroll-margin-top: 76px;
+      }
+
+      .kicker {
+        font-size: 12.5px;
+        color: var(--text-muted);
+        margin: 0 0 10px;
+      }
+
+      h1 {
+        font-size: clamp(2rem, 3.6vw, 2.85rem);
+        line-height: 1.15;
+        letter-spacing: -0.03em;
+        margin: 0 0 16px;
+        text-wrap: balance;
+        max-width: 24ch;
+      }
+
+      h2 {
+        font-size: 22px;
+        line-height: 1.25;
+        letter-spacing: -0.02em;
+        margin: 0 0 10px;
+      }
+
+      h3 {
+        font-size: 15.5px;
+        line-height: 1.35;
+        margin: 0 0 6px;
+      }
+
+      .lead {
+        font-size: 16px;
+        color: var(--text-secondary);
+        max-width: 68ch;
+        margin: 0;
+      }
+
+      .section-intro {
+        font-size: 14px;
+        color: var(--text-secondary);
+        max-width: 70ch;
+        margin: 0 0 24px;
+      }
+
+      /* Hero */
+      .hero {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 32px;
+        align-items: center;
+        padding-bottom: 36px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .hero-emblem {
+        width: 112px;
+        height: 112px;
+        border-radius: 24px;
+        border: 1px solid var(--border);
+        overflow: hidden;
+        flex-shrink: 0;
+      }
+
+      .meta-strip {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+        margin-top: 28px;
+      }
+
+      .meta-cell {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 16px 18px;
+      }
+
+      .meta-label {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin: 0 0 4px;
+      }
+
+      .meta-value {
+        font-size: 14px;
+        font-weight: 600;
+        margin: 0;
+        color: var(--text);
+      }
+
+      /* Feature Grid */
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 20px 22px;
+      }
+
+      .card p {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--text-secondary);
+      }
+
+      .card-kicker {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin: 0 0 8px;
+      }
+
+      /* Diagram Panels */
+      .diagram-panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 24px;
+      }
+
+      .diagram-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+
+      .diagram-scroll {
+        width: 100%;
+        overflow-x: auto;
+      }
+
+      .diagram-scroll svg {
+        display: block;
+        width: 100%;
+        min-width: 760px;
+        height: auto;
+      }
+
+      /* Interactive Trees */
+      .tree-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+
+      .tree-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .btn-ghost {
+        border: 1px solid var(--border);
+        background: var(--surface-muted);
+        color: var(--text-secondary);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        padding: 5px 11px;
+        border-radius: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .btn-ghost:hover {
+        color: var(--text);
+        border-color: var(--accent);
+      }
+
+      .tree-box {
+        background: var(--code-bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 18px 20px;
+        font-size: 13px;
+      }
+
+      .tree details {
+        margin: 4px 0;
+      }
+
+      .tree details details {
+        margin-left: 20px;
+        padding-left: 14px;
+        border-left: 1px solid var(--border);
+      }
+
+      .tree summary {
+        cursor: pointer;
+        list-style: none;
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        padding: 3px 4px;
+        border-radius: 6px;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .tree summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .tree summary::before {
+        content: '▸';
+        color: var(--accent);
+        font-size: 12px;
+        display: inline-block;
+        width: 12px;
+        transition: transform 150ms ease;
+      }
+
+      .tree details[open] > summary::before {
+        transform: rotate(90deg);
+      }
+
+      .tree summary:hover {
+        background: var(--accent-soft);
+      }
+
+      .tree-leaf {
+        margin: 3px 0 3px 20px;
+        padding: 2px 4px 2px 14px;
+        border-left: 1px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 8px;
+      }
+
+      .tree-note {
+        color: var(--text-muted);
+        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        font-size: 12.5px;
+        font-weight: 400;
+      }
+
+      /* Table */
+      .table-wrap {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow-x: auto;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.5px;
+      }
+
+      th,
+      td {
+        text-align: left;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+
+      th {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+        background: var(--surface-muted);
+      }
+
+      tr:last-child td {
+        border-bottom: none;
+      }
+
+      pre.cmd {
+        margin: 14px 0 0;
+        padding: 16px 18px;
+        background: var(--code-bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        font-size: 13px;
+        overflow-x: auto;
+        color: var(--text);
+      }
+
+      footer {
+        border-top: 1px solid var(--border);
+        padding-top: 24px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 12.5px;
+        color: var(--text-muted);
+      }
+
+      @media (max-width: 900px) {
+        .hero {
+          grid-template-columns: 1fr;
+        }
+        .meta-strip {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .grid-3,
+        .grid-2 {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 600px) {
+        .topbar-inner {
+          padding: 12px 16px;
+          gap: 16px;
+        }
+        .container {
+          padding: 28px 16px 56px;
+        }
+        .meta-strip {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="#overview" class="brand">GeckGo</a>
+        <nav class="nav" aria-label="Document sections">
+          <a href="#overview">Overview</a>
+          <a href="#functions">Functions</a>
+          <a href="#flowcharts">Flowcharts</a>
+          <a href="#trees">Trees</a>
+          <a href="#build">Build &amp; License</a>
+        </nav>
+        <button type="button" id="themeToggle" class="btn-primary">Switch to Light</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- 1. Overview Hero -->
+      <section id="overview">
+        <div class="hero">
+          <div>
+            <p class="kicker mono">
+              GeckGo Documentation · Fedora Linux 44–45 · Kernel &gt;= 7.3.1 · Native Wayland
+            </p>
+            <h1>Local-Network-Only Browser Built on Mozilla Gecko</h1>
+            <p class="lead">
+              GeckGo pairs Mozilla's core Gecko rendering engine (<code class="mono">libxul</code>) with a 100% custom
+              Wayland shell, strict default-deny Safe-IP LAN Guard, zero telemetry, custom bookmarking, and Linux Kernel
+              7.3.1+ Landlock and nftables confinement.
+            </p>
+          </div>
+          <div class="hero-emblem" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="112" height="112" fill="none">
+              <rect width="128" height="128" fill="#0F172A" />
+              <circle cx="64" cy="64" r="46" fill="#1D4ED8" stroke="#F8FAFC" stroke-width="3.5" />
+              <path
+                d="M32 48 L48 34 L67 35 L84 44 L93 58 L91 74 L80 86 L61 95 L42 91 L30 78 L27 63 C30 76 41 85 57 86 L74 80 L81 69 L79 55 L68 47 L56 48 L48 56 L36 57 Z"
+                fill="#2563EB"
+                stroke="#F8FAFC"
+                stroke-width="2.5"
+                stroke-linejoin="round"
+              />
+              <polygon
+                points="56,48 68,47 79,55 74,69 62,64"
+                fill="#16A34A"
+                stroke="#F8FAFC"
+                stroke-width="2"
+                stroke-linejoin="round"
+              />
+              <polygon
+                points="62,64 74,69 81,69 74,80 65,77"
+                fill="#15803D"
+                stroke="#F8FAFC"
+                stroke-width="2"
+                stroke-linejoin="round"
+              />
+              <polygon
+                points="43,47 50,45 48,51 42,51"
+                fill="#22C55E"
+                stroke="#F8FAFC"
+                stroke-width="1.6"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M55 57 L48 63 M55 57 L52 66 M55 57 L46 60"
+                stroke="#F8FAFC"
+                stroke-width="2.2"
+                stroke-linecap="round"
+              />
+              <path
+                d="M67 74 L61 81 M67 74 L66 84 M67 74 L58 78"
+                stroke="#F8FAFC"
+                stroke-width="2.2"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
+        </div>
+
+        <div class="meta-strip">
+          <div class="meta-cell">
+            <p class="meta-label">Rendering Engine</p>
+            <p class="meta-value">Mozilla Gecko (libxul only)</p>
+          </div>
+          <div class="meta-cell">
+            <p class="meta-label">Network Policy</p>
+            <p class="meta-value">Strict Safe-IP Default-Deny</p>
+          </div>
+          <div class="meta-cell">
+            <p class="meta-label">Telemetry &amp; Logging</p>
+            <p class="meta-value">Zero (Hard-Stripped)</p>
+          </div>
+          <div class="meta-cell">
+            <p class="meta-label">Target Platform</p>
+            <p class="meta-value">Fedora 44–45 · Wayland</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Core Functions -->
+      <section id="functions">
+        <h2>Core Functions &amp; Capabilities</h2>
+        <p class="section-intro">
+          Every component above Mozilla's core Gecko engine is custom-built for private LAN administration, homelab
+          dashboards, and air-gapped local web development.
+        </p>
+
+        <div class="grid-3">
+          <article class="card">
+            <p class="card-kicker mono">01 · Engine Boundary</p>
+            <h3>Gecko Core Only (libxul)</h3>
+            <p>
+              Embeds Gecko's HTML5 parser, CSS layout, SpiderMonkey JS, and WebRender GPU pipeline without Firefox's
+              XUL chrome, Mozilla Accounts, Pocket, Sync, Normandy, or auto-updater.
+            </p>
+          </article>
+
+          <article class="card">
+            <p class="card-kicker mono">02 · Network Isolation</p>
+            <h3>Strict Safe-IP Allowlist</h3>
+            <p>
+              Default-deny egress permits only user-approved local IPv4/IPv6 hosts, CIDRs, or local mDNS names with
+              optional port pinning. Public WAN destinations are permanently non-bypassable.
+            </p>
+          </article>
+
+          <article class="card">
+            <p class="card-kicker mono">03 · Privacy Hardening</p>
+            <h3>Zero Telemetry &amp; Silent Drop</h3>
+            <p>
+              Strips all health reports, crash pings, DoH/TRR resolvers, external fonts, session counters, and firewall
+              log prefixes. Blocked packets drop silently in kernel space.
+            </p>
+          </article>
+
+          <article class="card">
+            <p class="card-kicker mono">04 · Organization</p>
+            <h3>Custom Bookmarks Manager</h3>
+            <p>
+              Save LAN endpoints with custom display names, folder grouping, operator notes, quick-access bar pinning,
+              reordering, and offline JSON import/export in <code class="mono">geckgo://bookmarks</code>.
+            </p>
+          </article>
+
+          <article class="card">
+            <p class="card-kicker mono">05 · Display Stack</p>
+            <h3>Pure Wayland CSD Shell</h3>
+            <p>
+              Speaks <code class="mono">xdg-shell</code>, <code class="mono">wp-fractional-scale-v1</code>,
+              <code class="mono">linux-dmabuf-v1</code>, and <code class="mono">linux-drm-syncobj-v1</code> directly
+              with <code class="mono">DISPLAY</code> unset so XWayland never attaches.
+            </p>
+          </article>
+
+          <article class="card">
+            <p class="card-kicker mono">06 · Deployment</p>
+            <h3>Desktop App &amp; GNU Make</h3>
+            <p>
+              Launches as an offline standalone desktop app (PWA) or compiles natively on Fedora 44–45 using
+              <code class="mono">sudo make deps &amp;&amp; sudo make &amp;&amp; sudo make install</code> with a
+              Freedesktop <code class="mono">.desktop</code> launcher.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <!-- 3. Visual Flowcharts -->
+      <section id="flowcharts">
+        <h2>How It Works — Visual Flowcharts</h2>
+        <p class="section-intro">
+          GeckGo enforces local-only security at four independent layers during every navigation and compiles cleanly
+          into a hardened native Fedora Wayland binary.
+        </p>
+
+        <!-- Flowchart 1: Request & 4-Layer Enforcement -->
+        <div class="diagram-panel">
+          <div class="diagram-head">
+            <h3>Flowchart 1: Navigation &amp; 4-Layer Network Enforcement Pipeline</h3>
+            <span class="kicker mono" style="margin: 0">Omnibar · Gecko Necko · Landlock LSM · nftables</span>
+          </div>
+          <div class="diagram-scroll">
+            <svg viewBox="0 0 980 510" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Request and 4-layer network enforcement flowchart">
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--svg-line)" />
+                </marker>
+                <marker id="arrow-allow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--allow)" />
+                </marker>
+                <marker id="arrow-deny" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--deny)" />
+                </marker>
+              </defs>
+
+              <!-- Node 1: User Entry -->
+              <rect x="30" y="24" width="290" height="58" rx="10" fill="var(--svg-node)" stroke="var(--accent)" stroke-width="1.8" />
+              <text x="175" y="49" text-anchor="middle" fill="var(--text)" font-size="13.5" font-weight="700">1. User Enters URL or Clicks Bookmark</text>
+              <text x="175" y="68" text-anchor="middle" fill="var(--text-muted)" font-size="11.5">Custom GeckGo Omnibar / Tab Strip</text>
+
+              <!-- Arrow 1 -> 2 -->
+              <line x1="175" y1="82" x2="175" y2="114" stroke="var(--svg-line)" stroke-width="1.8" marker-end="url(#arrow)" />
+
+              <!-- Node 2: Internal Scheme Check -->
+              <rect x="30" y="116" width="290" height="62" rx="10" fill="var(--svg-node)" stroke="var(--svg-stroke)" stroke-width="1.6" />
+              <text x="175" y="142" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">Internal geckgo:// Route?</text>
+              <text x="175" y="161" text-anchor="middle" fill="var(--text-muted)" font-size="11.5">home · network · bookmarks · gecko · source</text>
+
+              <!-- Branch 2 -> Internal View (Right) -->
+              <line x1="320" y1="147" x2="640" y2="147" stroke="var(--allow)" stroke-width="1.8" marker-end="url(#arrow-allow)" />
+              <text x="480" y="139" text-anchor="middle" fill="var(--allow)" font-size="11.5" font-weight="600">Yes — Zero Network Sockets</text>
+              <rect x="646" y="116" width="304" height="62" rx="10" fill="var(--allow-bg)" stroke="var(--allow)" stroke-width="1.6" />
+              <text x="798" y="142" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">Render Built-In Internal Page</text>
+              <text x="798" y="161" text-anchor="middle" fill="var(--text-secondary)" font-size="11.5">100% local memory &amp; localStorage state</text>
+
+              <!-- Arrow 2 -> 3 -->
+              <line x1="175" y1="178" x2="175" y2="212" stroke="var(--svg-line)" stroke-width="1.8" marker-end="url(#arrow)" />
+              <text x="190" y="199" fill="var(--text-muted)" font-size="11">No</text>
+
+              <!-- Node 3: Public WAN Check -->
+              <rect x="30" y="214" width="290" height="66" rx="10" fill="var(--svg-node)" stroke="var(--svg-stroke)" stroke-width="1.6" />
+              <text x="175" y="241" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">Layer 1: Public WAN or External DNS?</text>
+              <text x="175" y="261" text-anchor="middle" fill="var(--text-muted)" font-size="11.5">Outside RFC1918 / ULA / Loopback / *.local</text>
+
+              <!-- Branch 3 -> Permanent Hard Block -->
+              <line x1="320" y1="247" x2="640" y2="247" stroke="var(--deny)" stroke-width="1.8" marker-end="url(#arrow-deny)" />
+              <text x="480" y="239" text-anchor="middle" fill="var(--deny)" font-size="11.5" font-weight="600">Yes — Permanent Non-Bypassable Block</text>
+              <rect x="646" y="214" width="304" height="66" rx="10" fill="var(--deny-bg)" stroke="var(--deny)" stroke-width="1.6" />
+              <text x="798" y="241" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">HARD WAN REJECT (Silent Drop)</text>
+              <text x="798" y="261" text-anchor="middle" fill="var(--text-secondary)" font-size="11.5">No override · Zero DNS/TCP packets emitted</text>
+
+              <!-- Arrow 3 -> 4 -->
+              <line x1="175" y1="280" x2="175" y2="314" stroke="var(--svg-line)" stroke-width="1.8" marker-end="url(#arrow)" />
+              <text x="190" y="301" fill="var(--text-muted)" font-size="11">Local Scope</text>
+
+              <!-- Node 4: Safe-IP Allowlist -->
+              <rect x="30" y="316" width="290" height="66" rx="10" fill="var(--svg-node)" stroke="var(--svg-stroke)" stroke-width="1.6" />
+              <text x="175" y="343" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">Layer 2: Safe-IP &amp; Port Pin Match?</text>
+              <text x="175" y="363" text-anchor="middle" fill="var(--text-muted)" font-size="11.5">LanGuardObserver + /etc/geckgo/safe_ips.conf</text>
+
+              <!-- Branch 4 -> Blocked Interstitial -->
+              <line x1="320" y1="349" x2="640" y2="349" stroke="var(--warn)" stroke-width="1.8" marker-end="url(#arrow)" />
+              <text x="480" y="341" text-anchor="middle" fill="var(--warn)" font-size="11.5" font-weight="600">No — Untrusted Local Host / Port</text>
+              <rect x="646" y="316" width="304" height="66" rx="10" fill="var(--warn-bg)" stroke="var(--warn)" stroke-width="1.6" />
+              <text x="798" y="343" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">Blocked Interstitial (Review &amp; Approve)</text>
+              <text x="798" y="363" text-anchor="middle" fill="var(--text-secondary)" font-size="11.5">User may explicitly add host/port to allowlist</text>
+
+              <!-- Arrow 4 -> 5 -->
+              <line x1="175" y1="382" x2="175" y2="416" stroke="var(--allow)" stroke-width="1.8" marker-end="url(#arrow-allow)" />
+              <text x="190" y="403" fill="var(--allow)" font-size="11" font-weight="600">Approved</text>
+
+              <!-- Node 5: Kernel 7.3.1+ Sandbox + nftables -->
+              <rect x="30" y="418" width="440" height="68" rx="10" fill="var(--svg-node-alt)" stroke="var(--accent)" stroke-width="1.6" />
+              <text x="250" y="446" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">Layers 3 &amp; 4: Kernel 7.3.1+ Landlock + nftables</text>
+              <text x="250" y="466" text-anchor="middle" fill="var(--text-muted)" font-size="11.5">seccomp-bpf · geckgo-lan.slice cgroupv2 silent egress filter</text>
+
+              <!-- Arrow 5 -> 6 -->
+              <line x1="470" y1="452" x2="544" y2="452" stroke="var(--allow)" stroke-width="1.8" marker-end="url(#arrow-allow)" />
+
+              <!-- Node 6: Gecko WebRender -->
+              <rect x="550" y="418" width="400" height="68" rx="10" fill="var(--allow-bg)" stroke="var(--allow)" stroke-width="1.8" />
+              <text x="750" y="446" text-anchor="middle" fill="var(--text)" font-size="13.5" font-weight="700">Gecko WebRender -&gt; Wayland DMA-BUF</text>
+              <text x="750" y="466" text-anchor="middle" fill="var(--text-secondary)" font-size="11.5">Zero-copy GPU presentation on Fedora 44–45 compositor</text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Flowchart 2: Native Fedora Build & Launch -->
+        <div class="diagram-panel">
+          <div class="diagram-head">
+            <h3>Flowchart 2: Native Fedora 44–45 Build, Install &amp; Wayland Launch Flow</h3>
+            <span class="kicker mono" style="margin: 0">sudo make deps · sudo make · sudo make install · gtk-launch</span>
+          </div>
+          <div class="diagram-scroll">
+            <svg viewBox="0 0 980 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Native Fedora build and install flowchart">
+              <!-- Step 1 -->
+              <rect x="20" y="40" width="165" height="74" rx="10" fill="var(--svg-node)" stroke="var(--accent)" stroke-width="1.6" />
+              <text x="102" y="68" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">sudo make deps</text>
+              <text x="102" y="88" text-anchor="middle" fill="var(--text-muted)" font-size="11">dnf Wayland, EGL,</text>
+              <text x="102" y="102" text-anchor="middle" fill="var(--text-muted)" font-size="11">seccomp &amp; nftables</text>
+
+              <line x1="185" y1="77" x2="218" y2="77" stroke="var(--svg-line)" stroke-width="1.8" marker-end="url(#arrow)" />
+
+              <!-- Step 2 -->
+              <rect x="224" y="40" width="175" height="74" rx="10" fill="var(--svg-node)" stroke="var(--svg-stroke)" stroke-width="1.6" />
+              <text x="311" y="68" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">wayland-scanner</text>
+              <text x="311" y="88" text-anchor="middle" fill="var(--text-muted)" font-size="11">xdg-shell, dmabuf,</text>
+              <text x="311" y="102" text-anchor="middle" fill="var(--text-muted)" font-size="11">frac-scale, syncobj</text>
+
+              <line x1="399" y1="77" x2="432" y2="77" stroke="var(--svg-line)" stroke-width="1.8" marker-end="url(#arrow)" />
+
+              <!-- Step 3 -->
+              <rect x="438" y="40" width="175" height="74" rx="10" fill="var(--svg-node)" stroke="var(--svg-stroke)" stroke-width="1.6" />
+              <text x="525" y="68" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">sudo make (C++23)</text>
+              <text x="525" y="88" text-anchor="middle" fill="var(--text-muted)" font-size="11">-fPIE -FORTIFY_SOURCE=3</text>
+              <text x="525" y="102" text-anchor="middle" fill="var(--text-muted)" font-size="11">SDK link or dlopen libxul</text>
+
+              <line x1="613" y1="77" x2="646" y2="77" stroke="var(--svg-line)" stroke-width="1.8" marker-end="url(#arrow)" />
+
+              <!-- Step 4 -->
+              <rect x="652" y="40" width="150" height="74" rx="10" fill="var(--svg-node)" stroke="var(--accent)" stroke-width="1.6" />
+              <text x="727" y="68" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">sudo make install</text>
+              <text x="727" y="88" text-anchor="middle" fill="var(--text-muted)" font-size="11">Binary, prefs, icon,</text>
+              <text x="727" y="102" text-anchor="middle" fill="var(--text-muted)" font-size="11">.desktop &amp; nftables</text>
+
+              <line x1="802" y1="77" x2="834" y2="77" stroke="var(--allow)" stroke-width="1.8" marker-end="url(#arrow-allow)" />
+
+              <!-- Step 5 -->
+              <rect x="840" y="40" width="124" height="74" rx="10" fill="var(--allow-bg)" stroke="var(--allow)" stroke-width="1.6" />
+              <text x="902" y="68" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">gtk-launch</text>
+              <text x="902" y="88" text-anchor="middle" fill="var(--text-secondary)" font-size="11">geckgo-lan.slice</text>
+              <text x="902" y="102" text-anchor="middle" fill="var(--text-secondary)" font-size="11">DISPLAY unset</text>
+
+              <!-- Lower details branch from Step 3 & Step 4 -->
+              <line x1="525" y1="114" x2="525" y2="162" stroke="var(--svg-line)" stroke-width="1.5" stroke-dasharray="4 4" />
+              <rect x="335" y="164" width="380" height="76" rx="10" fill="var(--svg-node-alt)" stroke="var(--svg-stroke)" stroke-width="1.4" />
+              <text x="525" y="188" text-anchor="middle" fill="var(--text)" font-size="12.5" font-weight="700">Automatic Gecko Linkage Fallback</text>
+              <text x="525" y="208" text-anchor="middle" fill="var(--text-muted)" font-size="11.5">If /opt/gecko-sdk/include/nsXULAppAPI.h exists: links -lxul directly</text>
+              <text x="525" y="225" text-anchor="middle" fill="var(--text-muted)" font-size="11.5">Otherwise: compiles with -ldl and loads libxul.so at runtime</text>
+
+              <line x1="727" y1="114" x2="727" y2="162" stroke="var(--svg-line)" stroke-width="1.5" stroke-dasharray="4 4" />
+              <rect x="735" y="164" width="229" height="76" rx="10" fill="var(--svg-node-alt)" stroke="var(--svg-stroke)" stroke-width="1.4" />
+              <text x="849" y="188" text-anchor="middle" fill="var(--text)" font-size="12.5" font-weight="700">Safe Upgrade &amp; Staging</text>
+              <text x="849" y="208" text-anchor="middle" fill="var(--text-muted)" font-size="11.5">Preserves /etc/geckgo/safe_ips.conf</text>
+              <text x="849" y="225" text-anchor="middle" fill="var(--text-muted)" font-size="11.5">Supports PREFIX= &amp; DESTDIR=</text>
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Architecture & File Trees -->
+      <section id="trees">
+        <h2>Architecture &amp; Filesystem Trees</h2>
+        <p class="section-intro">
+          Inspect the layered separation between GeckGo's custom code and Mozilla Gecko, plus the expandable native
+          source and installed Fedora directory trees.
+        </p>
+
+        <!-- Visual Layered Architecture Tree (SVG) -->
+        <div class="diagram-panel">
+          <div class="diagram-head">
+            <h3>Tree 1: Layered System Architecture Tree</h3>
+            <span class="kicker mono" style="margin: 0">100% Custom Top &amp; Bottom · Gecko Engine Core Only</span>
+          </div>
+          <div class="diagram-scroll">
+            <svg viewBox="0 0 980 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Layered system architecture tree">
+              <!-- Root Node -->
+              <rect x="355" y="16" width="270" height="48" rx="10" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8" />
+              <text x="490" y="38" text-anchor="middle" fill="var(--text)" font-size="13.5" font-weight="700">GeckGo Browser Process</text>
+              <text x="490" y="54" text-anchor="middle" fill="var(--text-secondary)" font-size="11">Fedora 44–45 · Wayland Native</text>
+
+              <!-- Trunk to 3 Pillars -->
+              <line x1="490" y1="64" x2="490" y2="92" stroke="var(--svg-line)" stroke-width="1.6" />
+              <line x1="165" y1="92" x2="815" y2="92" stroke="var(--svg-line)" stroke-width="1.6" />
+              <line x1="165" y1="92" x2="165" y2="114" stroke="var(--svg-line)" stroke-width="1.6" />
+              <line x1="490" y1="92" x2="490" y2="114" stroke="var(--svg-line)" stroke-width="1.6" />
+              <line x1="815" y1="92" x2="815" y2="114" stroke="var(--svg-line)" stroke-width="1.6" />
+
+              <!-- Pillar 1: Custom Shell & Chrome -->
+              <rect x="30" y="114" width="270" height="44" rx="8" fill="var(--svg-node)" stroke="var(--accent)" stroke-width="1.6" />
+              <text x="165" y="141" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">Custom Shell &amp; Chrome (100%)</text>
+
+              <line x1="62" y1="158" x2="62" y2="306" stroke="var(--svg-line)" stroke-width="1.4" />
+              <line x1="62" y1="186" x2="82" y2="186" stroke="var(--svg-line)" stroke-width="1.4" />
+              <line x1="62" y1="226" x2="82" y2="226" stroke="var(--svg-line)" stroke-width="1.4" />
+              <line x1="62" y1="266" x2="82" y2="266" stroke="var(--svg-line)" stroke-width="1.4" />
+              <line x1="62" y1="306" x2="82" y2="306" stroke="var(--svg-line)" stroke-width="1.4" />
+
+              <rect x="82" y="170" width="218" height="32" rx="6" fill="var(--svg-node-alt)" stroke="var(--svg-stroke)" />
+              <text x="94" y="190" fill="var(--text)" font-size="11.5">WaylandShell (xdg-shell / EGL)</text>
+
+              <rect x="82" y="210" width="218" height="32" rx="6" fill="var(--svg-node-alt)" stroke="var(--svg-stroke)" />
+              <text x="94" y="230" fill="var(--text)" font-size="11.5">GeckGoChrome (Tabs &amp; Omnibar)</text>
+
+              <rect x="82" y="250" width="218" height="32" rx="6" fill="var(--svg-node-alt)" stroke="var(--svg-stroke)" />
+              <text x="94" y="270" fill="var(--text)" font-size="11.5">Custom Bookmarks &amp; Folders</text>
+
+              <rect x="82" y="290" width="218" height="32" rx="6" fill="var(--svg-node-alt)" stroke="var(--svg-stroke)" />
+              <text x="94" y="310" fill="var(--text)" font-size="11.5">LanGuardObserver (Safe-IP Rules)</text>
+
+              <!-- Pillar 2: Mozilla Gecko Core -->
+              <rect x="355" y="114" width="270" height="44" rx="8" fill="var(--svg-node)" stroke="var(--allow)" stroke-width="1.6" />
+              <text x="490" y="141" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">Mozilla Gecko Core (Engine Only)</text>
+
+              <line x1="387" y1="158" x2="387" y2="306" stroke="var(--svg-line)" stroke-width="1.4" />
+              <line x1="387" y1="186" x2="407" y2="186" stroke="var(--svg-line)" stroke-width="1.4" />
+              <line x1="387" y1="226" x2="407" y2="226" stroke="var(--svg-line)" stroke-width="1.4" />
+              <line x1="387" y1="266" x2="407" y2="266" stroke="var(--svg-line)" stroke-width="1.4" />
+              <line x1="387" y1="306" x2="407" y2="306" stroke="var(--svg-line)" stroke-width="1.4" />
+
+              <rect x="407" y="170" width="218" height="32" rx="6" fill="var(--svg-node-alt)" stroke="var(--svg-stroke)" />
+              <text x="419" y="190" fill="var(--text)" font-size="11.5">libxul (DOM, CSS, HTML5, Necko)</text>
+
+              <rect x="407" y="210" width="218" height="32" rx="6" fill="var(--svg-node-alt)" stroke="var(--svg-stroke)" />
+              <text x="419" y="230" fill="var(--text)" font-size="11.5">SpiderMonkey JS (Optional No-JIT)</text>
+
+              <rect x="407" y="250" width="218" height="32" rx="6" fill="var(--svg-node-alt)" stroke="var(--svg-stroke)" />
+              <text x="419" y="270" fill="var(--text)" font-size="11.5">WebRender GPU + DMA-BUF</text>
+
+              <rect x="407" y="290" width="218" height="32" rx="6" fill="var(--svg-node-alt)" stroke="var(--svg-stroke)" />
+              <text x="419" y="310" fill="var(--text)" font-size="11.5">geckgo_hardened.js (Zero Telemetry)</text>
+
+              <!-- Pillar 3: Kernel & Fedora OS -->
+              <rect x="680" y="114" width="270" height="44" rx="8" fill="var(--svg-node)" stroke="var(--warn)" stroke-width="1.6" />
+              <text x="815" y="141" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">Fedora 44–45 &amp; Kernel 7.3.1+</text>
+
+              <line x1="712" y1="158" x2="712" y2="306" stroke="var(--svg-line)" stroke-width="1.4" />
+              <line x1="712" y1="186" x2="732" y2="186" stroke="var(--svg-line)" stroke-width="1.4" />
+              <line x1="712" y1="226" x2="732" y2="226" stroke="var(--svg-line)" stroke-width="1.4" />
+              <line x1="712" y1="266" x2="732" y2="266" stroke="var(--svg-line)" stroke-width="1.4" />
+              <line x1="712" y1="306" x2="732" y2="306" stroke="var(--svg-line)" stroke-width="1.4" />
+
+              <rect x="732" y="170" width="218" height="32" rx="6" fill="var(--svg-node-alt)" stroke="var(--svg-stroke)" />
+              <text x="744" y="190" fill="var(--text)" font-size="11.5">Landlock LSM (FS + TCP ABI v4+)</text>
+
+              <rect x="732" y="210" width="218" height="32" rx="6" fill="var(--svg-node-alt)" stroke="var(--svg-stroke)" />
+              <text x="744" y="230" fill="var(--text)" font-size="11.5">seccomp-bpf Syscall Confinement</text>
+
+              <rect x="732" y="250" width="218" height="32" rx="6" fill="var(--svg-node-alt)" stroke="var(--svg-stroke)" />
+              <text x="744" y="270" fill="var(--text)" font-size="11.5">nftables Silent Drop (cgroupv2)</text>
+
+              <rect x="732" y="290" width="218" height="32" rx="6" fill="var(--svg-node-alt)" stroke="var(--svg-stroke)" />
+              <text x="744" y="310" fill="var(--text)" font-size="11.5">Freedesktop .desktop + SVG Icon</text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Interactive Collapsible Trees (Source Bundle + Installed System) -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="tree-toolbar">
+              <h3>Tree 2: Native Source Bundle</h3>
+              <div class="tree-controls">
+                <button type="button" class="btn-ghost" data-tree-action="expand" data-target="sourceTree">Expand All</button>
+                <button type="button" class="btn-ghost" data-tree-action="collapse" data-target="sourceTree">Collapse All</button>
+              </div>
+            </div>
+            <div id="sourceTree" class="tree-box tree mono">
+              <details open>
+                <summary>geckgo-0.1.0/</summary>
+                <div class="tree-leaf">Makefile <span class="tree-note">— GNU Make (deps, build, install, uninstall, clean)</span></div>
+                <div class="tree-leaf">meson.build <span class="tree-note">— Alternative Meson/Ninja build</span></div>
+                <div class="tree-leaf">meson_options.txt <span class="tree-note">— Meson build feature toggles</span></div>
+                <div class="tree-leaf">README.md <span class="tree-note">— Overview, flowcharts &amp; trees</span></div>
+                <div class="tree-leaf">LICENSE <span class="tree-note">— MIT License + Gecko MPL-2.0 notice</span></div>
+
+                <details open>
+                  <summary>docs/</summary>
+                  <div class="tree-leaf">geckgo-overview.html <span class="tree-note">— Offline visual architecture guide</span></div>
+                </details>
+
+                <details open>
+                  <summary>src/</summary>
+                  <div class="tree-leaf">main.cpp <span class="tree-note">— Entry point (SDK or runtime dlopen libxul.so)</span></div>
+                  <details open>
+                    <summary>wayland/</summary>
+                    <div class="tree-leaf">WaylandShell.hpp / .cpp <span class="tree-note">— Pure Wayland + EGL shell</span></div>
+                  </details>
+                  <details open>
+                    <summary>net/</summary>
+                    <div class="tree-leaf">LanGuardObserver.hpp / .cpp <span class="tree-note">— Safe-IP &amp; CIDR allowlist</span></div>
+                  </details>
+                  <details open>
+                    <summary>sandbox/</summary>
+                    <div class="tree-leaf">Kernel73Sandbox.hpp / .cpp <span class="tree-note">— Landlock + seccomp-bpf</span></div>
+                  </details>
+                  <details open>
+                    <summary>chrome/</summary>
+                    <div class="tree-leaf">GeckGoChrome.hpp / .cpp <span class="tree-note">— Custom tabs &amp; poll loop</span></div>
+                  </details>
+                  <details open>
+                    <summary>prefs/</summary>
+                    <div class="tree-leaf">geckgo_hardened.js <span class="tree-note">— Zero-telemetry lockPrefs</span></div>
+                  </details>
+                </details>
+
+                <details open>
+                  <summary>packaging/fedora/</summary>
+                  <div class="tree-leaf">safe_ips.conf <span class="tree-note">— Approved LAN IPs, CIDRs &amp; ports</span></div>
+                  <div class="tree-leaf">nftables-geckgo.conf <span class="tree-note">— Silent-drop egress firewall</span></div>
+                  <div class="tree-leaf">geckgo.spec <span class="tree-note">— Fedora RPM build specification</span></div>
+                  <div class="tree-leaf">org.geckgo.Browser.desktop <span class="tree-note">— Wayland dock launcher</span></div>
+                  <div class="tree-leaf">org.geckgo.Browser.metainfo.xml <span class="tree-note">— AppStream metadata</span></div>
+                </details>
+
+                <details>
+                  <summary>assets/icons/hicolor/scalable/apps/</summary>
+                  <div class="tree-leaf">org.geckgo.Browser.svg <span class="tree-note">— Scalable Gecko emblem</span></div>
+                </details>
+
+                <details>
+                  <summary>scripts/</summary>
+                  <div class="tree-leaf">build-fedora44.sh <span class="tree-note">— One-command build &amp; launch</span></div>
+                </details>
+              </details>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="tree-toolbar">
+              <h3>Tree 3: Installed Fedora Filesystem</h3>
+              <div class="tree-controls">
+                <button type="button" class="btn-ghost" data-tree-action="expand" data-target="installTree">Expand All</button>
+                <button type="button" class="btn-ghost" data-tree-action="collapse" data-target="installTree">Collapse All</button>
+              </div>
+            </div>
+            <div id="installTree" class="tree-box tree mono">
+              <details open>
+                <summary>/ (Fedora 44–45 Target Root)</summary>
+
+                <details open>
+                  <summary>usr/</summary>
+                  <details open>
+                    <summary>bin/</summary>
+                    <div class="tree-leaf">geckgo <span class="tree-note">— Hardened PIE native Wayland binary</span></div>
+                  </details>
+                  <details open>
+                    <summary>share/</summary>
+                    <details open>
+                      <summary>geckgo/defaults/pref/</summary>
+                      <div class="tree-leaf">geckgo_hardened.js <span class="tree-note">— Locked zero-telemetry Gecko prefs</span></div>
+                    </details>
+                    <details open>
+                      <summary>applications/</summary>
+                      <div class="tree-leaf">org.geckgo.Browser.desktop <span class="tree-note">— GNOME / KDE launcher</span></div>
+                    </details>
+                    <details open>
+                      <summary>metainfo/</summary>
+                      <div class="tree-leaf">org.geckgo.Browser.metainfo.xml <span class="tree-note">— Software Center entry</span></div>
+                    </details>
+                    <details open>
+                      <summary>icons/hicolor/scalable/apps/</summary>
+                      <div class="tree-leaf">org.geckgo.Browser.svg <span class="tree-note">— Dock &amp; app grid icon</span></div>
+                    </details>
+                    <details open>
+                      <summary>doc/geckgo/</summary>
+                      <div class="tree-leaf">README.md <span class="tree-note">— Offline manual</span></div>
+                      <div class="tree-leaf">LICENSE <span class="tree-note">— License notice</span></div>
+                      <div class="tree-leaf">geckgo-overview.html <span class="tree-note">— This interactive overview</span></div>
+                    </details>
+                  </details>
+                </details>
+
+                <details open>
+                  <summary>etc/ (Preserved on Upgrade &amp; Uninstall)</summary>
+                  <details open>
+                    <summary>geckgo/</summary>
+                    <div class="tree-leaf">safe_ips.conf <span class="tree-note">— Live Safe-IP &amp; CIDR allowlist</span></div>
+                  </details>
+                  <details open>
+                    <summary>nftables/</summary>
+                    <div class="tree-leaf">nftables-geckgo.conf <span class="tree-note">— Silent-drop cgroupv2 rules</span></div>
+                  </details>
+                </details>
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Build & License -->
+      <section id="build">
+        <h2>Build, Install &amp; License</h2>
+        <p class="section-intro">
+          Extract the native bundle exported from <code class="mono">geckgo://source</code> and run GNU Make on
+          Fedora Linux 44–45.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Command</th>
+                <th>Purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">sudo make deps</td>
+                <td>Installs Fedora Wayland, EGL, libseccomp, liburing, and nftables development packages via dnf.</td>
+              </tr>
+              <tr>
+                <td class="mono">sudo make</td>
+                <td>Generates Wayland protocol bindings and builds hardened C++23 <code class="mono">builddir/geckgo</code>.</td>
+              </tr>
+              <tr>
+                <td class="mono">sudo make install</td>
+                <td>Installs binary, locked preferences, desktop entry, icon, docs, and configs (supports <code class="mono">PREFIX=</code> and <code class="mono">DESTDIR=</code>).</td>
+              </tr>
+              <tr>
+                <td class="mono">sudo make uninstall</td>
+                <td>Removes GeckGo binaries, icons, desktop files, and docs while preserving <code class="mono">/etc/geckgo/safe_ips.conf</code>.</td>
+              </tr>
+              <tr>
+                <td class="mono">make clean</td>
+                <td>Deletes local <code class="mono">builddir/</code> object and protocol artifacts.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <pre class="cmd"><code>tar -xzf geckgo-0.1.0-fedora44.tar.gz &amp;&amp; cd geckgo-0.1.0
+sudo make deps &amp;&amp; sudo make &amp;&amp; sudo make install
+gtk-launch org.geckgo.Browser</code></pre>
+      </section>
+
+      <footer>
+        <span>GeckGo Custom Shell &amp; Tooling · MIT License · Mozilla Gecko (libxul) under MPL-2.0</span>
+        <span class="mono">Zero Telemetry · Zero External Requests · Offline Self-Contained HTML</span>
+      </footer>
+    </main>
+
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var toggle = document.getElementById('themeToggle');
+
+        function applyTheme(theme) {
+          root.setAttribute('data-theme', theme);
+          toggle.textContent = theme === 'dark' ? 'Switch to Light' : 'Switch to Dark';
+        }
+
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+          applyTheme('light');
+        } else {
+          applyTheme('dark');
+        }
+
+        toggle.addEventListener('click', function () {
+          var current = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+          applyTheme(current === 'dark' ? 'light' : 'dark');
+        });
+
+        document.querySelectorAll('[data-tree-action]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var targetId = btn.getAttribute('data-target');
+            var expand = btn.getAttribute('data-tree-action') === 'expand';
+            var container = document.getElementById(targetId);
+            if (!container) return;
+            container.querySelectorAll('details').forEach(function (node) {
+              node.open = expand;
+            });
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>
