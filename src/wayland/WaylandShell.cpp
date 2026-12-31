@@ -8,6 +8,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -201,28 +202,37 @@ bool WaylandShell::connect_and_create_toplevel(const std::string& app_title, uin
   xdg_toplevel_set_app_id(xdg_toplevel_, "org.geckgo.Browser");
   xdg_toplevel_set_title(xdg_toplevel_, app_title.c_str());
 
-  if (syncobj_mgr_) {
-    syncobj_surface_ = wp_linux_drm_syncobj_manager_v1_get_surface(syncobj_mgr_, surface_);
-  }
+  // Note: Do not attach wp_linux_drm_syncobj_surface_v1 to a wl_shm surface;
+  // linux-drm-syncobj-v1 raises a fatal unsupported_buffer / no_acquire_point
+  // protocol error if a buffer without explicit DRM syncobj timelines is committed.
   if (fractional_mgr_) {
     fractional_scale_ = wp_fractional_scale_manager_v1_get_fractional_scale(fractional_mgr_, surface_);
     static constexpr wp_fractional_scale_v1_listener kScaleListener = {
         .preferred_scale = [](void* data, wp_fractional_scale_v1*, uint32_t scale) {
           auto* self = static_cast<WaylandShell*>(data);
           self->metrics_.scale_120ths = scale;
-          const uint32_t phys_w = static_cast<uint32_t>(std::lround(self->metrics_.logical_width * (scale / 120.0)));
-          const uint32_t phys_h = static_cast<uint32_t>(std::lround(self->metrics_.logical_height * (scale / 120.0)));
-          if (self->egl_window_) wl_egl_window_resize(self->egl_window_, static_cast<int>(phys_w), static_cast<int>(phys_h), 0, 0);
           if (self->resize_cb_) self->resize_cb_(self->metrics_.logical_width, self->metrics_.logical_height, scale);
         },
     };
     wp_fractional_scale_v1_add_listener(fractional_scale_, &kScaleListener, this);
   }
 
-  egl_window_ = wl_egl_window_create(surface_, static_cast<int>(width), static_cast<int>(height));
   // Initial empty commit triggers the compositor's xdg_surface.configure event.
   wl_surface_commit(surface_);
-  wl_display_roundtrip(display_);
+  if (wl_display_roundtrip(display_) < 0) {
+    const int err = wl_display_get_error(display_);
+    if (err == EPROTO) {
+      const wl_interface* iface = nullptr;
+      uint32_t id = 0;
+      uint32_t code = wl_display_get_protocol_error(display_, &iface, &id);
+      std::fprintf(stderr, "geckgo: Wayland protocol error on %s@%u: code %u\n",
+                   iface ? iface->name : "unknown", id, code);
+    } else {
+      std::fprintf(stderr, "geckgo: Wayland roundtrip failed (error %d: %s)\n", err, std::strerror(err));
+    }
+    return false;
+  }
+  wl_display_flush(display_);
   return true;
 }
 
@@ -232,12 +242,30 @@ int WaylandShell::display_fd() const {
 
 bool WaylandShell::dispatch_pending() {
   if (!display_) return false;
-  return wl_display_dispatch_pending(display_) >= 0;
+  if (wl_display_dispatch_pending(display_) < 0) {
+    const int err = wl_display_get_error(display_);
+    if (err == EPROTO) {
+      const wl_interface* iface = nullptr;
+      uint32_t id = 0;
+      uint32_t code = wl_display_get_protocol_error(display_, &iface, &id);
+      std::fprintf(stderr, "geckgo: Wayland protocol error on %s@%u: code %u\n",
+                   iface ? iface->name : "unknown", id, code);
+    } else {
+      std::fprintf(stderr, "geckgo: Wayland dispatch error %d (%s)\n", err, std::strerror(err));
+    }
+    return false;
+  }
+  return true;
 }
 
 bool WaylandShell::flush() {
   if (!display_) return false;
-  return wl_display_flush(display_) >= 0;
+  while (wl_display_flush(display_) < 0) {
+    if (errno == EAGAIN) return true;
+    std::fprintf(stderr, "geckgo: Wayland flush failed: %s\n", std::strerror(errno));
+    return false;
+  }
+  return true;
 }
 
 void WaylandShell::request_close() {
