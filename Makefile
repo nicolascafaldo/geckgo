@@ -26,20 +26,25 @@ TARGET          := $(BUILDDIR)/geckgo
 PROTO_DIR       := $(BUILDDIR)/protocols
 OBJ_DIR         := $(BUILDDIR)/obj
 
+WPE_PREFIX      ?= /opt/geckgo-wpe
+PKG_CONFIG_ENV  := PKG_CONFIG_PATH="$(WPE_PREFIX)/lib64/pkgconfig:$(WPE_PREFIX)/lib/pkgconfig:$$PKG_CONFIG_PATH"
+
 PKG_DEPS        := wayland-client wayland-egl egl glesv2 xkbcommon freetype2 fontconfig libcurl
 WPE_PKGS        := wpe-webkit-2.0 wpebackend-fdo-1.0
-HAS_WPE         := $(shell $(PKG_CONFIG) --exists $(WPE_PKGS) 2>/dev/null && echo 1 || echo 0)
+HAS_WPE         := $(shell $(PKG_CONFIG_ENV) $(PKG_CONFIG) --exists $(WPE_PKGS) 2>/dev/null && echo 1 || echo 0)
 
 ifeq ($(HAS_WPE),1)
 ALL_PKGS        := $(PKG_DEPS) $(WPE_PKGS)
 WPE_DEFINE      := -DGECKGO_HAS_WPE_WEBKIT=1
+WPE_RPATH       := -Wl,-rpath,$(WPE_PREFIX)/lib64 -Wl,-rpath,$(WPE_PREFIX)/lib
 else
 ALL_PKGS        := $(PKG_DEPS)
 WPE_DEFINE      := -DGECKGO_HAS_WPE_WEBKIT=0
+WPE_RPATH       :=
 endif
 
-PKG_CFLAGS      := $(shell $(PKG_CONFIG) --cflags $(ALL_PKGS) 2>/dev/null)
-PKG_LIBS        := $(shell $(PKG_CONFIG) --libs $(ALL_PKGS) 2>/dev/null)
+PKG_CFLAGS      := $(shell $(PKG_CONFIG_ENV) $(PKG_CONFIG) --cflags $(ALL_PKGS) 2>/dev/null)
+PKG_LIBS        := $(shell $(PKG_CONFIG_ENV) $(PKG_CONFIG) --libs $(ALL_PKGS) 2>/dev/null)
 WL_PROTO_DIR    := $(shell $(PKG_CONFIG) --variable=pkgdatadir wayland-protocols 2>/dev/null)
 
 XDG_SHELL_XML   := $(WL_PROTO_DIR)/stable/xdg-shell/xdg-shell.xml
@@ -51,7 +56,7 @@ COMMON_FLAGS    := -O2 -fPIE -fstack-protector-strong -D_FORTIFY_SOURCE=3 -Wall 
 DEFINES         := -DGECKGO_WAYLAND_ONLY=1 -DGECKGO_STRICT_SAFE_IPS=1 -DGECKGO_ZERO_TELEMETRY=1 $(WPE_DEFINE)
 CFLAGS          := $(COMMON_FLAGS) -std=c17 -I$(PROTO_DIR) $(PKG_CFLAGS)
 CXXFLAGS        := $(COMMON_FLAGS) -std=c++23 -Isrc -I$(PROTO_DIR) $(DEFINES) $(PKG_CFLAGS)
-LDFLAGS         := -pie $(PKG_LIBS)
+LDFLAGS         := -pie $(WPE_RPATH) $(PKG_LIBS)
 
 CPP_SRCS        := src/main.cpp \
                    src/net/LanGuardObserver.cpp \
@@ -63,7 +68,7 @@ CPP_SRCS        := src/main.cpp \
 
 CPP_OBJS        := $(patsubst src/%.cpp,$(OBJ_DIR)/%.o,$(CPP_SRCS))
 
-.PHONY: all check-deps deps install uninstall clean
+.PHONY: all check-deps deps wpe-engine install uninstall clean
 
 all: check-deps $(TARGET)
 
@@ -96,6 +101,9 @@ deps:
 		echo "Please install: gcc, g++, make, pkg-config, wayland, egl, glesv2, xkbcommon, freetype2, fontconfig, libcurl, wpewebkit, wpebackend-fdo"; \
 		exit 1; \
 	fi
+
+wpe-engine:
+	WPE_PREFIX="$(WPE_PREFIX)" ./scripts/build-wpe-from-source.sh
 
 $(PROTO_DIR) $(OBJ_DIR):
 	@mkdir -p $@
