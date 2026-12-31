@@ -1,5 +1,7 @@
 #pragma once
 
+#include "render/GlRenderer.hpp"
+
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <wayland-client.h>
@@ -9,7 +11,6 @@
 #include <cstdint>
 #include <functional>
 #include <string>
-#include <vector>
 
 struct xdg_wm_base;
 struct xdg_surface;
@@ -18,7 +19,10 @@ struct xdg_toplevel;
 namespace geckgo {
 
 struct KeyEvent {
+  uint32_t time = 0;
   uint32_t keysym = 0;
+  uint32_t hardware_key_code = 0;  // evdev + 8 (XKB keycode)
+  bool pressed = true;
   std::string utf8;
   bool ctrl = false;
   bool alt = false;
@@ -28,9 +32,10 @@ struct KeyEvent {
 struct PointerEvent {
   enum class Kind { Motion, ButtonDown, ButtonUp, Scroll };
   Kind kind = Kind::Motion;
+  uint32_t time = 0;
   double x = 0.0;
   double y = 0.0;
-  uint32_t button = 0;  // BTN_LEFT = 272
+  uint32_t button = 0;  // BTN_LEFT = 272, BTN_RIGHT = 273, BTN_MIDDLE = 274
   double scroll_y = 0.0;
 };
 
@@ -42,21 +47,23 @@ class WaylandGlWindow {
   WaylandGlWindow(const WaylandGlWindow&) = delete;
   WaylandGlWindow& operator=(const WaylandGlWindow&) = delete;
 
-  bool open(const std::string& title, const std::string& app_id, uint32_t initial_w = 1024, uint32_t initial_h = 700);
+  bool open(const std::string& title, const std::string& app_id, uint32_t initial_w = 1120, uint32_t initial_h = 740);
   void set_title(const std::string& title);
 
   uint32_t width() const { return width_; }
   uint32_t height() const { return height_; }
   bool is_closing() const { return closing_; }
+  bool is_configured() const { return configured_; }
   bool using_egl() const { return egl_active_; }
+  EGLDisplay egl_display() const { return egl_display_; }
+  GlRenderer& renderer() { return renderer_; }
   void request_close() { closing_ = true; }
 
-  // Present an RGBA8888 (0xAARRGGBB in little-endian: B,G,R,A bytes, or R,G,B,A) framebuffer.
-  // Pixels are stored as 0xAABBGGRR (GL_RGBA / GL_UNSIGNED_BYTE).
-  bool present_rgba(const uint32_t* pixels, uint32_t w, uint32_t h);
+  bool begin_frame(Color4f clear_color);
+  bool end_frame();
 
   // Poll and dispatch Wayland events (timeout_ms < 0 waits indefinitely).
-  bool poll_events(int timeout_ms = 16);
+  bool poll_events(int timeout_ms = 8);
 
   void on_resize(std::function<void(uint32_t, uint32_t)> cb) { resize_cb_ = std::move(cb); }
   void on_key(std::function<void(const KeyEvent&)> cb) { key_cb_ = std::move(cb); }
@@ -66,9 +73,7 @@ class WaylandGlWindow {
  private:
   bool init_egl();
   void destroy_egl();
-  bool init_gl_quad();
-  bool present_via_egl(const uint32_t* pixels, uint32_t w, uint32_t h);
-  bool present_via_shm(const uint32_t* pixels, uint32_t w, uint32_t h);
+  void present_shm_fallback(Color4f clear_color);
   void destroy_shm_buffer();
 
   wl_display* display_ = nullptr;
@@ -89,12 +94,10 @@ class WaylandGlWindow {
   EGLDisplay egl_display_ = EGL_NO_DISPLAY;
   EGLContext egl_context_ = EGL_NO_CONTEXT;
   EGLSurface egl_surface_ = EGL_NO_SURFACE;
-  GLuint gl_program_ = 0;
-  GLuint gl_texture_ = 0;
-  GLuint gl_vbo_ = 0;
   bool egl_active_ = false;
+  GlRenderer renderer_;
 
-  // SHM fallback state (only used if EGL/GPU is unavailable)
+  // Minimal SHM fallback (only used on headless/no-GPU compositors)
   wl_buffer* shm_buffer_ = nullptr;
   void* shm_data_ = nullptr;
   size_t shm_size_ = 0;
@@ -104,8 +107,8 @@ class WaylandGlWindow {
   xkb_keymap* xkb_keymap_ = nullptr;
   xkb_state* xkb_state_ = nullptr;
 
-  uint32_t width_ = 1024;
-  uint32_t height_ = 700;
+  uint32_t width_ = 1120;
+  uint32_t height_ = 740;
   double pointer_x_ = 0.0;
   double pointer_y_ = 0.0;
   bool configured_ = false;

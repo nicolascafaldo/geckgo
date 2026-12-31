@@ -1,11 +1,14 @@
 #pragma once
 
+#include "chrome/Theme.hpp"
+#include "engine/WpeWebView.hpp"
 #include "net/LanGuardObserver.hpp"
 #include "net/LocalHttpClient.hpp"
-#include "render/Canvas2D.hpp"
+#include "render/GlRenderer.hpp"
 #include "wayland/WaylandGlWindow.hpp"
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -40,26 +43,30 @@ class GlBrowserApp {
     bool is_blocked = false;
     PolicyEvaluation last_eval{};
     FetchResult last_fetch{};
+    std::unique_ptr<WpeWebView> wpe_view;
   };
 
   TabState* active_tab();
+  const ThemePalette& theme() const { return dark_mode_ ? kObsidianDark : kAlabasterLight; }
   void close_tab(size_t index);
   void load_uri_in_tab(TabState& tab, const std::string& raw_uri, bool push_history);
   void go_back();
   void go_forward();
   void reload_active();
   void toggle_bookmark_active();
+  void resize_wpe_views();
 
   void handle_key(const KeyEvent& ev);
   void handle_pointer(const PointerEvent& ev);
   void render();
 
-  int draw_wrapped_text(int x, int y, int max_w, const std::string& text, uint32_t color, int scale, int min_y, int max_y);
-  void draw_home_view(int top_y, int w, int h, int scroll_y);
-  void draw_network_view(int top_y, int w, int h, int scroll_y);
-  void draw_bookmarks_view(int top_y, int w, int h, int scroll_y);
-  void draw_blocked_view(const TabState& tab, int top_y, int w, int h, int scroll_y);
-  void draw_lan_page_view(const TabState& tab, int top_y, int w, int h, int scroll_y);
+  float draw_wrapped_text(GlRenderer& gl, float x, float y, float max_w,
+                          const std::string& text, Color4f color, int font_slot, float min_y, float max_y);
+  void draw_home_view(GlRenderer& gl, float top_y, float w, float h, int scroll_y);
+  void draw_network_view(GlRenderer& gl, float top_y, float w, float h, int scroll_y);
+  void draw_bookmarks_view(GlRenderer& gl, float top_y, float w, float h, int scroll_y);
+  void draw_blocked_view(GlRenderer& gl, const TabState& tab, float top_y, float w, float h, int scroll_y);
+  void draw_fallback_lan_view(GlRenderer& gl, const TabState& tab, float top_y, float w, float h, int scroll_y);
 
   WaylandGlWindow& window_;
   LanGuardObserver& lan_guard_;
@@ -67,7 +74,8 @@ class GlBrowserApp {
   std::string user_safe_ips_path_;
   std::string user_bookmarks_path_;
 
-  Canvas2D canvas_;
+  bool wpe_ready_ = false;
+  bool dark_mode_ = true;
   std::vector<TabState> tabs_;
   size_t active_idx_ = 0;
 

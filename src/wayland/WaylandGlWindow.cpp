@@ -18,38 +18,6 @@ void xdg_wm_base_ping(void*, xdg_wm_base* wm_base, uint32_t serial) {
 }
 constexpr xdg_wm_base_listener kWmBaseListener = {.ping = xdg_wm_base_ping};
 
-constexpr const char* kVertShader = R"GLSL(
-attribute vec2 aPos;
-attribute vec2 aUv;
-varying vec2 vUv;
-void main() {
-  vUv = aUv;
-  gl_Position = vec4(aPos, 0.0, 1.0);
-}
-)GLSL";
-
-constexpr const char* kFragShader = R"GLSL(
-precision mediump float;
-varying vec2 vUv;
-uniform sampler2D uTex;
-void main() {
-  gl_FragColor = texture2D(uTex, vUv);
-}
-)GLSL";
-
-GLuint compile_shader(GLenum type, const char* src) {
-  GLuint s = glCreateShader(type);
-  glShaderSource(s, 1, &src, nullptr);
-  glCompileShader(s);
-  GLint ok = 0;
-  glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-  if (!ok) {
-    glDeleteShader(s);
-    return 0;
-  }
-  return s;
-}
-
 }  // namespace
 
 WaylandGlWindow::~WaylandGlWindow() {
@@ -72,11 +40,9 @@ WaylandGlWindow::~WaylandGlWindow() {
 }
 
 void WaylandGlWindow::destroy_egl() {
+  renderer_.destroy();
   if (egl_display_ != EGL_NO_DISPLAY) {
     eglMakeCurrent(egl_display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-    if (gl_texture_) glDeleteTextures(1, &gl_texture_);
-    if (gl_vbo_) glDeleteBuffers(1, &gl_vbo_);
-    if (gl_program_) glDeleteProgram(gl_program_);
     if (egl_surface_ != EGL_NO_SURFACE) eglDestroySurface(egl_display_, egl_surface_);
     if (egl_context_ != EGL_NO_CONTEXT) eglDestroyContext(egl_display_, egl_context_);
     eglTerminate(egl_display_);
@@ -86,9 +52,6 @@ void WaylandGlWindow::destroy_egl() {
   egl_display_ = EGL_NO_DISPLAY;
   egl_context_ = EGL_NO_CONTEXT;
   egl_surface_ = EGL_NO_SURFACE;
-  gl_program_ = 0;
-  gl_texture_ = 0;
-  gl_vbo_ = 0;
   egl_active_ = false;
 }
 
@@ -102,44 +65,6 @@ void WaylandGlWindow::destroy_shm_buffer() {
     shm_data_ = nullptr;
     shm_size_ = 0;
   }
-}
-
-bool WaylandGlWindow::init_gl_quad() {
-  GLuint vs = compile_shader(GL_VERTEX_SHADER, kVertShader);
-  GLuint fs = compile_shader(GL_FRAGMENT_SHADER, kFragShader);
-  if (!vs || !fs) return false;
-
-  gl_program_ = glCreateProgram();
-  glAttachShader(gl_program_, vs);
-  glAttachShader(gl_program_, fs);
-  glBindAttribLocation(gl_program_, 0, "aPos");
-  glBindAttribLocation(gl_program_, 1, "aUv");
-  glLinkProgram(gl_program_);
-  glDeleteShader(vs);
-  glDeleteShader(fs);
-
-  GLint linked = 0;
-  glGetProgramiv(gl_program_, GL_LINK_STATUS, &linked);
-  if (!linked) return false;
-
-  // Fullscreen triangle strip with top-left UV origin
-  const float verts[] = {
-      -1.0f,  1.0f, 0.0f, 0.0f,
-      -1.0f, -1.0f, 0.0f, 1.0f,
-       1.0f,  1.0f, 1.0f, 0.0f,
-       1.0f, -1.0f, 1.0f, 1.0f,
-  };
-  glGenBuffers(1, &gl_vbo_);
-  glBindBuffer(GL_ARRAY_BUFFER, gl_vbo_);
-  glBufferData(GL_ARRAY_BUFFER, sizeof(verts), verts, GL_STATIC_DRAW);
-
-  glGenTextures(1, &gl_texture_);
-  glBindTexture(GL_TEXTURE_2D, gl_texture_);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  return true;
 }
 
 bool WaylandGlWindow::init_egl() {
@@ -192,7 +117,7 @@ bool WaylandGlWindow::init_egl() {
   }
   eglSwapInterval(egl_display_, 0);
 
-  if (!init_gl_quad()) {
+  if (!renderer_.init()) {
     destroy_egl();
     return false;
   }
@@ -201,92 +126,60 @@ bool WaylandGlWindow::init_egl() {
   return true;
 }
 
-bool WaylandGlWindow::present_via_egl(const uint32_t* pixels, uint32_t w, uint32_t h) {
-  if (!egl_active_) return false;
-  if (egl_window_) {
-    wl_egl_window_resize(egl_window_, static_cast<int>(w), static_cast<int>(h), 0, 0);
-  }
-  glViewport(0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h));
-  glUseProgram(gl_program_);
-  glActiveTexture(GL_TEXTURE0);
-  glBindTexture(GL_TEXTURE_2D, gl_texture_);
-  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, static_cast<GLsizei>(w), static_cast<GLsizei>(h),
-               0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-  glUniform1i(glGetUniformLocation(gl_program_, "uTex"), 0);
-
-  glBindBuffer(GL_ARRAY_BUFFER, gl_vbo_);
-  glEnableVertexAttribArray(0);
-  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), reinterpret_cast<void*>(0));
-  glEnableVertexAttribArray(1);
-  glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), reinterpret_cast<void*>(2 * sizeof(float)));
-
-  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-  return eglSwapBuffers(egl_display_, egl_surface_) == EGL_TRUE;
-}
-
-bool WaylandGlWindow::present_via_shm(const uint32_t* pixels, uint32_t w, uint32_t h) {
-  if (!shm_ || !surface_) return false;
+void WaylandGlWindow::present_shm_fallback(Color4f c) {
+  if (!shm_ || !surface_) return;
+  const uint32_t w = std::max(width_, 320u);
+  const uint32_t h = std::max(height_, 240u);
   const uint32_t stride = w * 4u;
   const size_t size = static_cast<size_t>(stride) * h;
 
   destroy_shm_buffer();
-
   int fd = memfd_create("geckgo-shm", MFD_CLOEXEC);
-  if (fd < 0) return false;
-  if (ftruncate(fd, static_cast<off_t>(size)) < 0) {
-    close(fd);
-    return false;
-  }
-
+  if (fd < 0) return;
+  if (ftruncate(fd, static_cast<off_t>(size)) < 0) { close(fd); return; }
   void* data = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-  if (data == MAP_FAILED) {
-    close(fd);
-    return false;
-  }
+  if (data == MAP_FAILED) { close(fd); return; }
 
-  // Convert 0xAABBGGRR (GL_RGBA) -> 0xAARRGGBB (WL_SHM_FORMAT_XRGB8888)
-  auto* dst = static_cast<uint32_t*>(data);
-  const size_t count = static_cast<size_t>(w) * h;
-  for (size_t i = 0; i < count; ++i) {
-    const uint32_t px = pixels[i];
-    const uint32_t r = px & 0xFFu;
-    const uint32_t g = (px >> 8) & 0xFFu;
-    const uint32_t b = (px >> 16) & 0xFFu;
-    dst[i] = 0xFF000000u | (r << 16) | (g << 8) | b;
-  }
+  const uint32_t r = static_cast<uint32_t>(std::clamp(c.r, 0.0f, 1.0f) * 255.0f);
+  const uint32_t g = static_cast<uint32_t>(std::clamp(c.g, 0.0f, 1.0f) * 255.0f);
+  const uint32_t b = static_cast<uint32_t>(std::clamp(c.b, 0.0f, 1.0f) * 255.0f);
+  const uint32_t px = 0xFF000000u | (r << 16) | (g << 8) | b;
+  std::fill_n(static_cast<uint32_t*>(data), static_cast<size_t>(w) * h, px);
 
   wl_shm_pool* pool = wl_shm_create_pool(shm_, fd, static_cast<int32_t>(size));
   close(fd);
-  if (!pool) {
-    munmap(data, size);
-    return false;
-  }
-
+  if (!pool) { munmap(data, size); return; }
   wl_buffer* buffer = wl_shm_pool_create_buffer(
       pool, 0, static_cast<int32_t>(w), static_cast<int32_t>(h),
       static_cast<int32_t>(stride), WL_SHM_FORMAT_XRGB8888);
   wl_shm_pool_destroy(pool);
-  if (!buffer) {
-    munmap(data, size);
-    return false;
-  }
+  if (!buffer) { munmap(data, size); return; }
 
   shm_buffer_ = buffer;
   shm_data_ = data;
   shm_size_ = size;
-
   wl_surface_attach(surface_, shm_buffer_, 0, 0);
   wl_surface_damage_buffer(surface_, 0, 0, static_cast<int32_t>(w), static_cast<int32_t>(h));
   wl_surface_commit(surface_);
   wl_display_flush(display_);
+}
+
+bool WaylandGlWindow::begin_frame(Color4f clear_color) {
+  if (!configured_) return false;
+  if (!egl_active_) {
+    present_shm_fallback(clear_color);
+    return false;
+  }
+  if (egl_window_) {
+    wl_egl_window_resize(egl_window_, static_cast<int>(width_), static_cast<int>(height_), 0, 0);
+  }
+  renderer_.begin_frame(width_, height_, clear_color);
   return true;
 }
 
-bool WaylandGlWindow::present_rgba(const uint32_t* pixels, uint32_t w, uint32_t h) {
-  if (!configured_ || !pixels || w == 0 || h == 0) return false;
-  if (egl_active_) return present_via_egl(pixels, w, h);
-  return present_via_shm(pixels, w, h);
+bool WaylandGlWindow::end_frame() {
+  if (!egl_active_) return false;
+  return eglSwapBuffers(egl_display_, egl_surface_) == EGL_TRUE;
 }
 
 void WaylandGlWindow::set_title(const std::string& title) {
@@ -381,21 +274,22 @@ void WaylandGlWindow::handle_pointer_enter(
   self->pointer_y_ = wl_fixed_to_double(sy);
 }
 
-void WaylandGlWindow::handle_pointer_motion(void* data, wl_pointer*, uint32_t, wl_fixed_t sx, wl_fixed_t sy) {
+void WaylandGlWindow::handle_pointer_motion(void* data, wl_pointer*, uint32_t time, wl_fixed_t sx, wl_fixed_t sy) {
   auto* self = static_cast<WaylandGlWindow*>(data);
   self->pointer_x_ = wl_fixed_to_double(sx);
   self->pointer_y_ = wl_fixed_to_double(sy);
   if (self->pointer_cb_) {
-    self->pointer_cb_(PointerEvent{PointerEvent::Kind::Motion, self->pointer_x_, self->pointer_y_, 0, 0.0});
+    self->pointer_cb_(PointerEvent{PointerEvent::Kind::Motion, time, self->pointer_x_, self->pointer_y_, 0, 0.0});
   }
 }
 
 void WaylandGlWindow::handle_pointer_button(
-    void* data, wl_pointer*, uint32_t, uint32_t, uint32_t button, uint32_t state) {
+    void* data, wl_pointer*, uint32_t, uint32_t time, uint32_t button, uint32_t state) {
   auto* self = static_cast<WaylandGlWindow*>(data);
   if (self->pointer_cb_) {
     PointerEvent ev;
     ev.kind = (state == WL_POINTER_BUTTON_STATE_PRESSED) ? PointerEvent::Kind::ButtonDown : PointerEvent::Kind::ButtonUp;
+    ev.time = time;
     ev.x = self->pointer_x_;
     ev.y = self->pointer_y_;
     ev.button = button;
@@ -403,11 +297,12 @@ void WaylandGlWindow::handle_pointer_button(
   }
 }
 
-void WaylandGlWindow::handle_pointer_axis(void* data, wl_pointer*, uint32_t, uint32_t axis, wl_fixed_t value) {
+void WaylandGlWindow::handle_pointer_axis(void* data, wl_pointer*, uint32_t time, uint32_t axis, wl_fixed_t value) {
   auto* self = static_cast<WaylandGlWindow*>(data);
   if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL && self->pointer_cb_) {
     PointerEvent ev;
     ev.kind = PointerEvent::Kind::Scroll;
+    ev.time = time;
     ev.x = self->pointer_x_;
     ev.y = self->pointer_y_;
     ev.scroll_y = wl_fixed_to_double(value);
@@ -436,9 +331,9 @@ void WaylandGlWindow::handle_keyboard_keymap(void* data, wl_keyboard*, uint32_t 
 }
 
 void WaylandGlWindow::handle_keyboard_key(
-    void* data, wl_keyboard*, uint32_t, uint32_t, uint32_t key, uint32_t state) {
+    void* data, wl_keyboard*, uint32_t, uint32_t time, uint32_t key, uint32_t state) {
   auto* self = static_cast<WaylandGlWindow*>(data);
-  if (state != WL_KEYBOARD_KEY_STATE_PRESSED || !self->xkb_state_ || !self->key_cb_) return;
+  if (!self->xkb_state_ || !self->key_cb_) return;
 
   const xkb_keycode_t keycode = key + 8;
   const xkb_keysym_t sym = xkb_state_key_get_one_sym(self->xkb_state_, keycode);
@@ -446,8 +341,11 @@ void WaylandGlWindow::handle_keyboard_key(
   const int n = xkb_state_key_get_utf8(self->xkb_state_, keycode, buf, sizeof(buf));
 
   KeyEvent ev;
+  ev.time = time;
   ev.keysym = sym;
-  if (n > 0) ev.utf8.assign(buf, static_cast<size_t>(n));
+  ev.hardware_key_code = keycode;
+  ev.pressed = (state == WL_KEYBOARD_KEY_STATE_PRESSED);
+  if (ev.pressed && n > 0) ev.utf8.assign(buf, static_cast<size_t>(n));
   ev.ctrl = xkb_state_mod_name_is_active(self->xkb_state_, XKB_MOD_NAME_CTRL, XKB_STATE_MODS_EFFECTIVE) > 0;
   ev.alt = xkb_state_mod_name_is_active(self->xkb_state_, XKB_MOD_NAME_ALT, XKB_STATE_MODS_EFFECTIVE) > 0;
   ev.shift = xkb_state_mod_name_is_active(self->xkb_state_, XKB_MOD_NAME_SHIFT, XKB_STATE_MODS_EFFECTIVE) > 0;
@@ -503,10 +401,9 @@ bool WaylandGlWindow::open(const std::string& title, const std::string& app_id, 
   xdg_toplevel_add_listener(xdg_toplevel_, &kXdgToplevelListener, this);
   xdg_toplevel_set_app_id(xdg_toplevel_, app_id.c_str());
   xdg_toplevel_set_title(xdg_toplevel_, title.c_str());
-  // Explicitly no min/max size constraints so tiling WMs tile immediately!
 
   if (!init_egl()) {
-    std::fprintf(stderr, "geckgo: EGL/OpenGL ES unavailable; using wl_shm software presentation\n");
+    std::fprintf(stderr, "geckgo: EGL/OpenGL ES unavailable; using minimal wl_shm fallback\n");
   }
 
   wl_surface_commit(surface_);
