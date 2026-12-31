@@ -92,6 +92,7 @@ int GeckGoChrome::run_event_loop() {
 
   while (!shell_.is_closing()) {
     if (!shell_.dispatch_pending()) break;
+    if (!shell_.flush()) break;
     if (poll(&pfd, 1, 16) > 0 && (pfd.revents & POLLIN)) {
       if (wl_display_dispatch(shell_.display()) < 0) break;
     }

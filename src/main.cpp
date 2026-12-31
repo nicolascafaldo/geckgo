@@ -61,29 +61,55 @@ void* load_gecko_libxul_runtime() {
 
 int main(int argc, char** argv) {
   if (!verify_kernel_version(GECKGO_MIN_KERNEL_MAJOR, GECKGO_MIN_KERNEL_MINOR, GECKGO_MIN_KERNEL_PATCH)) {
+    struct utsname uts {};
+    const char* rel = (uname(&uts) == 0) ? uts.release : "unknown";
+    std::fprintf(stderr,
+                 "geckgo: warning: kernel %s is older than target %d.%d.%d; continuing in compatibility mode\n",
+                 rel, GECKGO_MIN_KERNEL_MAJOR, GECKGO_MIN_KERNEL_MINOR, GECKGO_MIN_KERNEL_PATCH);
+    const char* strict = std::getenv("GECKGO_STRICT_KERNEL_VERSION");
+    if (strict && std::string(strict) == "1") {
+      std::fprintf(stderr, "geckgo: aborting because GECKGO_STRICT_KERNEL_VERSION=1\n");
+      return EXIT_FAILURE;
+    }
+  }
+
+  if (!verify_wayland_and_zero_telemetry()) {
+    std::fprintf(stderr, "geckgo: error: WAYLAND_DISPLAY is not set (GeckGo requires a Wayland session)\n");
     return EXIT_FAILURE;
   }
-  if (!verify_wayland_and_zero_telemetry()) return EXIT_FAILURE;
-
-  geckgo::Kernel73Sandbox sandbox;
-  if (!sandbox.apply_strict_lan_confinement()) return EXIT_FAILURE;
 
   geckgo::WaylandShell shell;
-  if (!shell.connect_and_create_toplevel("GeckGo", 1440, 900)) return EXIT_FAILURE;
+  if (!shell.connect_and_create_toplevel("GeckGo", 1440, 900)) {
+    std::fprintf(stderr, "geckgo: error: failed to connect to Wayland compositor or create toplevel window\n");
+    return EXIT_FAILURE;
+  }
 
   void* libxul_handle = nullptr;
 #if defined(GECKGO_HAS_GECKO_SDK) && GECKGO_HAS_GECKO_SDK == 1
   nsCOMPtr<nsIFile> gre_dir;
   if (NS_FAILED(NS_NewNativeLocalFile("/usr/lib64/geckgo-gre"_ns, true, getter_AddRefs(gre_dir)))) {
+    std::fprintf(stderr, "geckgo: error: failed to locate /usr/lib64/geckgo-gre\n");
     return EXIT_FAILURE;
   }
-  if (NS_FAILED(XRE_InitEmbedding2(gre_dir, gre_dir, nullptr))) return EXIT_FAILURE;
+  if (NS_FAILED(XRE_InitEmbedding2(gre_dir, gre_dir, nullptr))) {
+    std::fprintf(stderr, "geckgo: error: XRE_InitEmbedding2 failed\n");
+    return EXIT_FAILURE;
+  }
 #else
   libxul_handle = load_gecko_libxul_runtime();
 #endif
 
   geckgo::LanGuardObserver lan_guard;
   lan_guard.load_safe_ips_file("/etc/geckgo/safe_ips.conf");
+
+  geckgo::Kernel73Sandbox sandbox;
+  if (!sandbox.apply_strict_lan_confinement()) {
+    std::fprintf(stderr, "geckgo: warning: failed to apply full kernel sandbox confinement\n");
+    const char* strict_sb = std::getenv("GECKGO_STRICT_SANDBOX");
+    if (strict_sb && std::string(strict_sb) == "1") {
+      return EXIT_FAILURE;
+    }
+  }
 
   geckgo::GeckGoChrome chrome(shell, lan_guard);
   chrome.open_tab((argc > 1) ? std::string(argv[1]) : "geckgo://home");
