@@ -85,8 +85,8 @@ deps:
 		dnf install -y gcc gcc-c++ make pkgconf-pkg-config \
 			wayland-devel wayland-protocols-devel mesa-libEGL-devel mesa-libGLES-devel \
 			libxkbcommon-devel freetype-devel fontconfig-devel libcurl-devel \
-			wpewebkit-devel wpebackend-fdo-devel libwpe-devel \
 			nftables desktop-file-utils; \
+		dnf install -y --skip-unavailable wpewebkit-devel wpebackend-fdo-devel libwpe-devel || true; \
 	elif command -v apt-get >/dev/null 2>&1; then \
 		apt-get update && apt-get install -y gcc g++ make pkg-config \
 			libwayland-dev wayland-protocols libegl-dev libgles-dev \
