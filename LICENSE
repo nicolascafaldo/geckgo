@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 GeckGo Project Contributors
+Copyright (c) 2026 Nicolas  H. Cafaldo
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,14 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Third-Party Engine Notice:
-GeckGo dynamically links or embeds Mozilla's Gecko core engine (libxul) as an
-external engine dependency. Mozilla Gecko and its associated platform libraries
-(NSPR, NSS, SpiderMonkey, WebRender) remain licensed separately under the
-Mozilla Public License, Version 2.0 (MPL-2.0). All custom GeckGo chrome,
-Wayland shell integration, LAN Guard enforcement, Kernel 7.3.1+ confinement,
-packaging, and web tooling are 100% custom and licensed under the MIT License
-above.
