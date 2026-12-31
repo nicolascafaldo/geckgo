@@ -4,7 +4,7 @@ Type=Application
 Name=GeckGo
 GenericName=Local-Network Browser
 Comment=Hardened zero-telemetry local-network-only Gecko browser for Wayland
-Exec=systemd-run --user --scope -p Slice=geckgo-lan.slice env -u DISPLAY /usr/bin/geckgo %u
+Exec=env -u DISPLAY /usr/bin/geckgo %u
 TryExec=/usr/bin/geckgo
 Icon=org.geckgo.Browser
 Terminal=false
@@ -19,12 +19,12 @@ Actions=new-tab;safe-ips;bookmarks;
 
 [Desktop Action new-tab]
 Name=Open New Local Tab
-Exec=systemd-run --user --scope -p Slice=geckgo-lan.slice env -u DISPLAY /usr/bin/geckgo geckgo://home
+Exec=env -u DISPLAY /usr/bin/geckgo geckgo://home
 
 [Desktop Action safe-ips]
 Name=Manage Safe IP Allowlist
-Exec=systemd-run --user --scope -p Slice=geckgo-lan.slice env -u DISPLAY /usr/bin/geckgo geckgo://network
+Exec=env -u DISPLAY /usr/bin/geckgo geckgo://network
 
 [Desktop Action bookmarks]
 Name=Open Custom Bookmarks
-Exec=systemd-run --user --scope -p Slice=geckgo-lan.slice env -u DISPLAY /usr/bin/geckgo geckgo://bookmarks
+Exec=env -u DISPLAY /usr/bin/geckgo geckgo://bookmarks
