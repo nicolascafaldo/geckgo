@@ -527,6 +527,8 @@ export function derivePageTitle(url: string, verdict: PolicyVerdict): string {
         return 'Gecko & Wayland Stack';
       case 'source':
         return 'Native Fedora Source';
+      case 'overview':
+        return 'Overview & Docs';
       case 'settings':
         return 'GeckGo Settings';
       default:

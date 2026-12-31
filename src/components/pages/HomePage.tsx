@@ -203,9 +203,18 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         {/* Built-In GeckGo Workspaces */}
         <section className="space-y-4">
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-            GeckGo Engineering & Management
-          </h2>
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+              GeckGo Engineering &amp; Management
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('geckgo://overview')}
+              className="text-xs font-medium text-[#2F6FEB] dark:text-[#60A5FA] hover:underline cursor-pointer"
+            >
+              Open Overview HTML, README &amp; License
+            </button>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <button
               type="button"

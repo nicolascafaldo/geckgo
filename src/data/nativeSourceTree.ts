@@ -1,4 +1,5 @@
 import { LanPolicyConfig, NativeSourceFile } from '../types/browser';
+import { LICENSE_CONTENT, OVERVIEW_HTML_CONTENT, README_MD_CONTENT } from './projectDocs';
 
 function generateSafeIpsConf(policy: LanPolicyConfig): string {
   const active = policy.safeTargets.filter((t) => t.enabled);
@@ -216,6 +217,7 @@ const MAKEFILE_CONTENT = [
   'APPDIR          := $(DATADIR)/applications',
   'METAINFO_DIR    := $(DATADIR)/metainfo',
   'ICONDIR         := $(DATADIR)/icons/hicolor/scalable/apps',
+  'DOCDIR          := $(DATADIR)/doc/geckgo',
   'ETC_GECKGO      := $(DESTDIR)$(SYSCONFDIR)/geckgo',
   'ETC_NFTABLES    := $(DESTDIR)$(SYSCONFDIR)/nftables',
   '',
@@ -338,6 +340,9 @@ const MAKEFILE_CONTENT = [
   '\t$(INSTALL) -Dm644 packaging/fedora/org.geckgo.Browser.desktop $(APPDIR)/org.geckgo.Browser.desktop',
   '\t$(INSTALL) -Dm644 packaging/fedora/org.geckgo.Browser.metainfo.xml $(METAINFO_DIR)/org.geckgo.Browser.metainfo.xml',
   '\t$(INSTALL) -Dm644 assets/icons/hicolor/scalable/apps/org.geckgo.Browser.svg $(ICONDIR)/org.geckgo.Browser.svg',
+  '\t$(INSTALL) -Dm644 README.md $(DOCDIR)/README.md',
+  '\t$(INSTALL) -Dm644 LICENSE $(DOCDIR)/LICENSE',
+  '\t$(INSTALL) -Dm644 docs/geckgo-overview.html $(DOCDIR)/geckgo-overview.html',
   '\t@if [ ! -f "$(ETC_GECKGO)/safe_ips.conf" ] || [ "$(FORCE_CONFIG)" = "1" ]; then \\',
   '\t\t$(INSTALL) -Dm644 packaging/fedora/safe_ips.conf $(ETC_GECKGO)/safe_ips.conf; \\',
   '\tfi',
@@ -355,6 +360,7 @@ const MAKEFILE_CONTENT = [
   'uninstall:',
   '\trm -f $(BINDIR)/geckgo',
   '\trm -rf $(DATADIR)/geckgo',
+  '\trm -rf $(DOCDIR)',
   '\trm -f $(APPDIR)/org.geckgo.Browser.desktop',
   '\trm -f $(METAINFO_DIR)/org.geckgo.Browser.metainfo.xml',
   '\trm -f $(ICONDIR)/org.geckgo.Browser.svg',
@@ -376,6 +382,27 @@ export function buildNativeSourceFiles(policy: LanPolicyConfig): NativeSourceFil
       layer: 'Fedora Packaging',
       summary: 'Production GNU Makefile supporting sudo make, sudo make install, sudo make uninstall, make deps, and DESTDIR staging on Fedora 44–45.',
       content: MAKEFILE_CONTENT,
+    },
+    {
+      path: 'README.md',
+      language: 'md',
+      layer: 'Documentation',
+      summary: 'Project overview, core functions, enforcement & build flowcharts, architecture/directory trees, and Fedora build instructions.',
+      content: README_MD_CONTENT,
+    },
+    {
+      path: 'LICENSE',
+      language: 'text',
+      layer: 'Documentation',
+      summary: 'MIT License for 100% custom GeckGo code with explicit third-party Mozilla Gecko (libxul) MPL-2.0 notice.',
+      content: LICENSE_CONTENT,
+    },
+    {
+      path: 'docs/geckgo-overview.html',
+      language: 'html',
+      layer: 'Documentation',
+      summary: 'Self-contained offline HTML overview with inline SVG flowcharts, interactive collapsible trees, and light/dark theme toggle.',
+      content: OVERVIEW_HTML_CONTENT,
     },
     {
       path: 'packaging/fedora/safe_ips.conf',

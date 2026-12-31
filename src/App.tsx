@@ -8,6 +8,7 @@ import { GeckoArchitecturePage } from './components/pages/GeckoArchitecturePage'
 import { HomePage } from './components/pages/HomePage';
 import { LocalServiceView } from './components/pages/LocalServicesPages';
 import { NetworkPolicyPage } from './components/pages/NetworkPolicyPage';
+import { OverviewDocsPage } from './components/pages/OverviewDocsPage';
 import { SettingsPage } from './components/pages/SettingsPage';
 import { SourceCodePage } from './components/pages/SourceCodePage';
 import { DEFAULT_LAN_POLICY, derivePageTitle, evaluateLanPolicy } from './engine/lanGuard';
@@ -66,6 +67,14 @@ const DEFAULT_BOOKMARKS: BookmarkItem[] = [
     url: 'geckgo://source',
     folder: 'GeckGo Core',
     note: 'Live-synced native C++23 & nftables bundle',
+    showInBar: true,
+  },
+  {
+    id: 'bm-overview',
+    title: 'Overview & Docs',
+    url: 'geckgo://overview',
+    folder: 'GeckGo Core',
+    note: 'HTML overview with flowcharts, trees, README & LICENSE',
     showInBar: true,
   },
   {
@@ -557,6 +566,8 @@ export default function App() {
           return <GeckoArchitecturePage onNavigate={(url) => navigateActiveTab(url)} />;
         case 'source':
           return <SourceCodePage policy={policy} />;
+        case 'overview':
+          return <OverviewDocsPage onNavigate={(url) => navigateActiveTab(url)} />;
         case 'settings':
           return (
             <SettingsPage
