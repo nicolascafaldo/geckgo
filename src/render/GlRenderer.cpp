@@ -1,4 +1,5 @@
 #include "render/GlRenderer.hpp"
+#include "render/GeckoLogoData.hpp"
 
 #include <fontconfig/fontconfig.h>
 #include <ft2build.h>
@@ -263,6 +264,16 @@ bool GlRenderer::init() {
   build_font_atlas(fonts_[1], font_path, 15);
   build_font_atlas(fonts_[2], font_path, 22);
 
+  glGenTextures(1, &logo_tex_);
+  glBindTexture(GL_TEXTURE_2D, logo_tex_);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, static_cast<GLsizei>(kGeckoLogoWidth),
+               static_cast<GLsizei>(kGeckoLogoHeight), 0, GL_RGBA, GL_UNSIGNED_BYTE, kGeckoLogoRGBA);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
   initialized_ = true;
   return true;
 }
@@ -274,12 +285,19 @@ void GlRenderer::destroy() {
       f.texture = 0;
     }
   }
+  if (logo_tex_) { glDeleteTextures(1, &logo_tex_); logo_tex_ = 0; }
   if (unit_vbo_) { glDeleteBuffers(1, &unit_vbo_); unit_vbo_ = 0; }
   if (dyn_vbo_) { glDeleteBuffers(1, &dyn_vbo_); dyn_vbo_ = 0; }
   if (rect_prog_) { glDeleteProgram(rect_prog_); rect_prog_ = 0; }
   if (text_prog_) { glDeleteProgram(text_prog_); text_prog_ = 0; }
   if (quad_prog_) { glDeleteProgram(quad_prog_); quad_prog_ = 0; }
   initialized_ = false;
+}
+
+void GlRenderer::draw_gecko_logo(float x, float y, float size) {
+  if (logo_tex_) {
+    draw_textured_rect(x, y, size, size, logo_tex_, false);
+  }
 }
 
 void GlRenderer::begin_frame(uint32_t width, uint32_t height, Color4f clear_color) {

@@ -387,19 +387,21 @@ void GlBrowserApp::draw_home_view(GlRenderer& gl, float top_y, float w, float h,
 
   auto in_view = [&](float ry, float rh) { return (ry + rh >= top_y) && (ry < h); };
 
-  if (in_view(y, 32.0f)) {
-    gl.draw_text(ox, y, "GeckGo", th.text, 2);
+  if (in_view(y, 68.0f)) {
+    gl.draw_gecko_logo(ox, y, 64.0f);
+    const float tx = ox + 78.0f;
+    gl.draw_text(tx, y + 6.0f, "GeckGo", th.text, 2);
     const std::string pill = lan_guard_.strict_mode() ? "Strict Safe-IP" : "Private LAN";
     const float pw = gl.measure_text(pill, 0) + 22.0f;
-    gl.draw_round_rect(ox + 98.0f, y + 3.0f, pw, 22.0f, 11.0f, th.green_soft, 1.0f, th.green);
-    gl.draw_text(ox + 109.0f, y + 7.0f, pill, th.green, 0);
-  }
-  y += 34.0f;
+    gl.draw_round_rect(tx + 96.0f, y + 9.0f, pw, 22.0f, 11.0f, th.green_soft, 1.0f, th.green);
+    gl.draw_text(tx + 107.0f, y + 13.0f, pill, th.green, 0);
 
-  const std::string engine_desc = wpe_ready_
-      ? "WPE WebKit (Full JS / HTML5 / CSS3 / WebGL)  •  Pure Wayland + OpenGL ES  •  Zero Telemetry"
-      : "Pure Wayland (xdg-shell) + OpenGL ES + FreeType2  •  Install wpewebkit-devel (sudo make deps) for full JS/WebGL";
-  y = draw_wrapped_text(gl, ox, y, cw, engine_desc, th.muted, 0, top_y, h) + 18.0f;
+    const std::string engine_desc = wpe_ready_
+        ? "WPE WebKit (Full JS / HTML5 / CSS3 / WebGL)  •  Pure Wayland + OpenGL ES  •  Zero Telemetry"
+        : "Pure Wayland (xdg-shell) + OpenGL ES + FreeType2  •  Install wpewebkit-devel (sudo make deps) for full JS/WebGL";
+    draw_wrapped_text(gl, tx, y + 38.0f, cw - 78.0f, engine_desc, th.muted, 0, top_y, h);
+  }
+  y += 82.0f;
 
   // Quick action pills
   if (in_view(y, 36.0f)) {
@@ -733,6 +735,14 @@ void GlBrowserApp::render() {
   gl.draw_round_rect(0, ty + static_cast<float>(kToolBarH - 1), w, 1.0f, 0.0f, th.border);
 
   float bx = 10.0f;
+  // Clickable Gecko brand emblem (returns to geckgo://home)
+  {
+    Rect logo_r{static_cast<int>(bx), static_cast<int>(ty + 8.0f), 30, 30};
+    gl.draw_gecko_logo(bx, ty + 8.0f, 30.0f);
+    hits_.push_back({logo_r, [this]() { navigate_active("geckgo://home"); }});
+    bx += 38.0f;
+  }
+
   auto nav_btn = [&](const std::string& lbl, float bw, std::function<void()> fn) {
     Rect r{static_cast<int>(bx), static_cast<int>(ty + 7.0f), static_cast<int>(bw), 32};
     const bool hov = r.contains(mouse_x_, mouse_y_);

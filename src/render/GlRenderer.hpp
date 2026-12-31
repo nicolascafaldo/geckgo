@@ -36,6 +36,7 @@ class GlRenderer {
   void draw_round_rect(float x, float y, float w, float h, float radius, Color4f fill,
                        float border_px = 0.0f, Color4f border = {0, 0, 0, 0});
   void draw_textured_rect(float x, float y, float w, float h, GLuint texture, bool flip_y = false);
+  void draw_gecko_logo(float x, float y, float size);
 
   // Smooth FreeType2 anti-aliased text rendering (font_slot: 0 = 13px UI, 1 = 16px medium, 2 = 22px heading)
   float draw_text(float x, float y, const std::string& text, Color4f color, int font_slot = 0, float max_x = -1.0f);
@@ -69,6 +70,7 @@ class GlRenderer {
   GLuint quad_prog_ = 0;
   GLuint unit_vbo_ = 0;
   GLuint dyn_vbo_ = 0;
+  GLuint logo_tex_ = 0;
 
   FontAtlas fonts_[3]{};
   bool initialized_ = false;
