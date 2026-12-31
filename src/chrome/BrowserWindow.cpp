@@ -177,7 +177,8 @@ void BrowserWindow::apply_css() {
 void BrowserWindow::build_ui(GtkApplication* app) {
   window_ = gtk_application_window_new(app);
   gtk_window_set_title(GTK_WINDOW(window_), "GeckGo — Local-Network Browser");
-  gtk_window_set_default_size(GTK_WINDOW(window_), 1360, 860);
+  gtk_window_set_resizable(GTK_WINDOW(window_), TRUE);
+  gtk_window_set_default_size(GTK_WINDOW(window_), 1024, 700);
   gtk_widget_add_css_class(window_, "geckgo-window");
 
   GtkEventController* key_ctrl = gtk_event_controller_key_new();
@@ -188,10 +189,17 @@ void BrowserWindow::build_ui(GtkApplication* app) {
   GtkWidget* root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   gtk_window_set_child(GTK_WINDOW(window_), root);
 
-  // Navigation Toolbar
-  GtkWidget* toolbar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+  // Navigation Toolbar inside an external-policy ScrolledWindow so xdg_toplevel min_width stays tiny for tiling WMs
+  GtkWidget* toolbar_scroll = gtk_scrolled_window_new();
+  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(toolbar_scroll), GTK_POLICY_EXTERNAL, GTK_POLICY_NEVER);
+  gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(toolbar_scroll), FALSE);
+  gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(toolbar_scroll), TRUE);
+  gtk_widget_set_hexpand(toolbar_scroll, TRUE);
+
+  GtkWidget* toolbar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
   gtk_widget_add_css_class(toolbar, "geckgo-toolbar");
-  gtk_box_append(GTK_BOX(root), toolbar);
+  gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(toolbar_scroll), toolbar);
+  gtk_box_append(GTK_BOX(root), toolbar_scroll);
 
   back_btn_ = gtk_button_new_with_label("←");
   gtk_widget_add_css_class(back_btn_, "geckgo-nav-btn");
@@ -243,7 +251,8 @@ void BrowserWindow::build_ui(GtkApplication* app) {
   url_entry_ = gtk_entry_new();
   gtk_widget_add_css_class(url_entry_, "geckgo-omnibar");
   gtk_widget_set_hexpand(url_entry_, TRUE);
-  gtk_entry_set_placeholder_text(GTK_ENTRY(url_entry_), "Enter local IP, .local host, or geckgo://home");
+  gtk_editable_set_width_chars(GTK_EDITABLE(url_entry_), 4);
+  gtk_entry_set_placeholder_text(GTK_ENTRY(url_entry_), "Local IP, .local host, or geckgo://home");
   g_signal_connect_swapped(url_entry_, "activate", G_CALLBACK(+[](BrowserWindow* self) {
     const char* text = gtk_editable_get_text(GTK_EDITABLE(self->url_entry_));
     if (text) self->navigate_active(text);
@@ -292,10 +301,17 @@ void BrowserWindow::build_ui(GtkApplication* app) {
   }), this);
   gtk_box_append(GTK_BOX(toolbar), new_tab_btn);
 
-  // Quick-launch Bookmarks Bar
+  // Quick-launch Bookmarks Bar inside a horizontal ScrolledWindow so it never inflates min_width
+  GtkWidget* bm_scroll = gtk_scrolled_window_new();
+  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(bm_scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+  gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(bm_scroll), FALSE);
+  gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(bm_scroll), TRUE);
+  gtk_widget_set_hexpand(bm_scroll, TRUE);
+
   bookmarks_bar_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
   gtk_widget_add_css_class(bookmarks_bar_, "geckgo-bookmarks-bar");
-  gtk_box_append(GTK_BOX(root), bookmarks_bar_);
+  gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(bm_scroll), bookmarks_bar_);
+  gtk_box_append(GTK_BOX(root), bm_scroll);
   rebuild_bookmarks_bar();
 
   // Multi-tab WebKit Notebook
