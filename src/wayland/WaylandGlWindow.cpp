@@ -345,19 +345,19 @@ void WaylandGlWindow::handle_seat_capabilities(void* data, wl_seat* seat, uint32
   auto* self = static_cast<WaylandGlWindow*>(data);
   if ((caps & WL_SEAT_CAPABILITY_POINTER) && !self->pointer_) {
     self->pointer_ = wl_seat_get_pointer(seat);
-    static constexpr wl_pointer_listener kPointerListener = {
-        .enter = handle_pointer_enter,
-        .leave = [](void*, wl_pointer*, uint32_t, wl_surface*) {},
-        .motion = handle_pointer_motion,
-        .button = handle_pointer_button,
-        .axis = handle_pointer_axis,
-        .frame = [](void*, wl_pointer*) {},
-        .axis_source = [](void*, wl_pointer*, uint32_t) {},
-        .axis_stop = [](void*, wl_pointer*, uint32_t, uint32_t) {},
-        .axis_discrete = [](void*, wl_pointer*, uint32_t, int32_t) {},
-        .axis_value120 = [](void*, wl_pointer*, uint32_t, int32_t) {},
-        .axis_relative_direction = [](void*, wl_pointer*, uint32_t, uint32_t) {},
-    };
+    static const wl_pointer_listener kPointerListener = []() {
+      wl_pointer_listener l{};
+      l.enter = handle_pointer_enter;
+      l.leave = [](void*, wl_pointer*, uint32_t, wl_surface*) {};
+      l.motion = handle_pointer_motion;
+      l.button = handle_pointer_button;
+      l.axis = handle_pointer_axis;
+      l.frame = [](void*, wl_pointer*) {};
+      l.axis_source = [](void*, wl_pointer*, uint32_t) {};
+      l.axis_stop = [](void*, wl_pointer*, uint32_t, uint32_t) {};
+      l.axis_discrete = [](void*, wl_pointer*, uint32_t, int32_t) {};
+      return l;
+    }();
     wl_pointer_add_listener(self->pointer_, &kPointerListener, self);
   }
   if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && !self->keyboard_) {
