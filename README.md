@@ -1,4 +1,4 @@
-# GeckGo
+# GeckGo | as in Go tf away.... ;)
 
 **A hardened, zero-telemetry, local-network-only web browser built directly on Mozilla's Gecko engine (`libxul`) for Fedora Linux 44–45 on native Wayland (Linux Kernel 7.3.1+).**
 
